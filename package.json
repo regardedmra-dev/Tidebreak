@@ -1,0 +1,16 @@
+{
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/orbitron": "^5.3.1",
+    "@fontsource/rajdhani": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "three": "^0.160.1"
+  },
+  "name": "tidebreak",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test.mjs",
+    "start": "python3 -m http.server 8000 --bind 127.0.0.1 --directory docs"
+  }
+}
