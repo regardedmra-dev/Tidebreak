@@ -34,7 +34,7 @@ npm start
 
 Open [localhost on port 8000](http://127.0.0.1:8000/). Edit the game in `src/`. The web build uses relative URLs and keeps the soundtrack in `docs/audio/` so players load recordings on demand.
 
-GitHub Pages serves `docs/` on the `main` branch. Commit the rebuilt web files alongside source changes. No server or API keys are needed.
+GitHub Pages serves the root of `gh-pages`. Commit source changes and the rebuilt `docs/` directory on `main`. For each release, publish the contents of `docs/` at the root of `gh-pages`. Updates to `main` alone do not deploy the site. No server or API keys are needed.
 
 ## Credits
 
