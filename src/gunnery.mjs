@@ -42,7 +42,7 @@ export class Gunnery{
    const held=t-this.right>=.23
    const type=held?'multi':this.tap('R',t)
    if(held)this.chain=''
-   this.pending.push({type,targets:this.locks})
+   this.pending.push({type,targets:this.locks,held:t-this.right})
   }
   if(key==='R'){this.right=null;this.locks=[]}else this.left=null
   if(this.left===null&&this.right===null)this.chord=false

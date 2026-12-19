@@ -1,3 +1,4 @@
+import {prefer} from './arsenal.mjs'
 import {turretRounds} from './rounds.mjs'
 import {intercept} from './gunnery.mjs'
 import * as T from 'three'
@@ -39,19 +40,86 @@ export function turretPair(rig,count,rescue,sound){
   }
   for(const z of [-.86,-1.45])tower(0x233854,0,0,z,.31,.12,.31,0,Math.PI/2)
  })
+ const outer=sculpture((box,gem,tower)=>{
+  const width=rescue?.33:.47
+  box(steel,0,0,.1,.35,.26,1.7)
+  gem(white,0,.02,0,width,.24,1.52)
+  box(paint,0,0,.32,width*1.72,.14,.92)
+  for(const k of [-1,1]){
+   box(tint,k*width*.62,.125,.1,.048,.055,1.12)
+   gem(navy,k*width*.5,.04,.95,.16,.19,.58)
+   box(tint,k*width*.5,.04,1.35,.15,.12,.13)
+  }
+  if(rescue)gem(white,.28,.18,.55,.08,.55,.39,-.48)
+  else for(let j=-1;j<=1;j++)box(navy,j*.19,.2,.11,.145,.1,.52)
+  tower(steel,0,.22,-.24,.25,.22,.25)
+ })
+ const rail=sculpture(box=>{
+  box(steel,.5,0,0,1,.135,.15)
+  box(tint,.5,.07,0,.94,.032,.065)
+ })
+ const dish=sculpture((box,gem,tower)=>{
+  tower(navy,0,.28,0,.045,.6,.045)
+  box(white,0,.55,0,.69,.17,.1);box(tint,0,.55,-.06,.61,.07,.04)
+ })
+ const rack=sculpture((box,gem)=>{
+  for(let j=-1;j<=1;j++){
+   box(navy,j*.16,0,0,.145,.19,.8)
+   gem(paint,j*.16,0,-.43,.086,.086,.18)
+  }
+ })
+ const emitter=sculpture((box,gem,tower)=>{
+  for(let j=0;j<4;j++)tower(j%2?0x61ffdb:navy,0,0,-.68-.16*j,.24,.15,.24,0,Math.PI/2)
+  gem(0xafffff,0,0,-1.27,.128,.128,.29)
+ })
+ const slots=[[1.66,.79,.55],[1.92,-.53,.12],[2.68,.29,1.1],[3.25,1.21,.52],[3.78,-.26,-.16]]
  const forward=V(0,0,-1)
  for(let j=0;j<count;j++){
-  const side=j%2?1:-1,upper=j<2
-  const socket=new T.Mesh(base,mat);rig.mount(side).add(socket)
-  socket.position.set(upper?1.88:1.78,upper?.59:-.23,.73)
-  if(!upper)socket.rotation.x=Math.PI
-  const head=new T.Mesh(pod,mat);socket.add(head);head.position.y=.48
+  const side=j%2?1:-1,index=j>>1,root=new T.Group()
+  rig.mount(side).add(root)
+  const socket=new T.Mesh(base,mat),arm=new T.Mesh(rail,mat)
+  root.add(socket,arm)
+  const hull=new T.Mesh(outer,mat);socket.add(hull)
+  const radar=new T.Mesh(dish,mat);hull.add(radar);radar.position.set(0,.12,.86)
+  const head=new T.Mesh(pod,new T.MeshBasicMaterial({vertexColors:true}));socket.add(head)
+  head.position.set(0,.46,-.24)
   const start=new T.Object3D();head.add(start);start.position.z=-.96
-  const rotary=new T.Mesh(barrels,mat);head.add(rotary);rotary.visible=false
-  nodes.push({rotary,spin:0,side,head,socket,start,next:.48+j*.085,contact:null})
+  const rotary=new T.Mesh(barrels,mat);head.add(rotary)
+  const lens=new T.Mesh(emitter,mat);head.add(lens)
+  const launcher=new T.Mesh(rack,mat);head.add(launcher)
+  launcher.position.set(0,.38,-.34)
+  const solid=[]
+  root.traverse(o=>{
+   if(!o.isMesh)return
+   const ghost=o.material.clone()
+   ghost.transparent=true;ghost.opacity=.24;ghost.depthWrite=false
+   solid.push([o,o.material,ghost])
+  })
+  nodes.push({solid,lens,root,arm,hull,radar,launcher,rotary,spin:0,side,head,socket,start,next:0,contact:null,heat:0,kick:0,index})
  }
  const hold=new Set(),axis=V(),origin=V(),rotation=new T.Quaternion()
- let volleys=0,blocks=0,interceptAt=0
+ let volleys=0,blocks=0,extension=0
+ const threats=new Set(),broad=[]
+ const cursor={o:{position:V()},h:1,aimOnly:true}
+ function pose(n,t,fold,type,hp,drive){
+  const {head,socket,arm,index}=n,[x,y,z]=slots[index]
+  socket.position.set(.69+(x-.69)*fold,y*(.55+.45*fold),z+2.1*(1-fold)+index*.18)
+  arm.scale.x=socket.position.length()
+  arm.quaternion.setFromUnitVectors(axis.set(1,0,0),origin.copy(socket.position).normalize())
+  socket.scale.setScalar((rescue?.8:.91)*(.6+.4*fold))
+  n.radar.rotation.y=t*2.4
+  n.rotary.visible=type==='gatling'
+  n.lens.visible=type==='laser'
+  n.launcher.visible=type==='rockets'
+  n.launcher.rotation.x=-.25-.7*n.kick
+  n.start.position.z=n.rotary.visible?-1.74:n.lens.visible?-1.49:-.96
+  head.position.z=-.24+.24*n.kick
+  head.material.color.setRGB(1+n.heat*1.3,1-n.heat*.52,drive?1.8:1-n.heat*.76)
+  n.hull.rotation.z=hp<.5&&index%2===0?.43*(1-hp):0
+  n.radar.visible=index===0&&hp>.25
+  n.hull.rotation.x=drive?-.12:0
+  n.hull.scale.y=hp<.25&&index%2===1?.6:1
+ }
  function updateAim(node,dt,type){
   const {socket,head,contact}=node
   if(contact){
@@ -64,34 +132,80 @@ export function turretPair(rig,count,rescue,sound){
   head.quaternion.slerp(rotation,1-Math.exp(-dt*18))
   return head.quaternion.angleTo(rotation)<.24
  }
- function step(dt,t,p,yaw,foes,shots,locked,altitude,types,launch){
+ function step(dt,t,p,yaw,foes,shots,locked,altitude,types,launch,state){
+  const {a,level,trigger,aim,drive,melee,hp,enabled,limit}=state
+  const focus=locked?.h>0&&!locked.shielded&&locked.o.position.distanceToSquared(p)<200**2?locked:null
+  const fallback=focus||(limit&&enabled?prefer(foes,p,a.priority):null)
+  cursor.o.position.copy(aim)
+  extension=T.MathUtils.damp(extension,melee?.14:drive?1.16:fallback||trigger?1:.52,7,dt)
   hold.clear()
+  let air
+  threats.clear();broad.length=0
   for(const [i,node] of nodes.entries()){
+   node.root.visible=i<limit
+   if(!node.root.visible){node.contact=null;continue}
    const type=types[i],rotary=type==='gatling'
-   node.rotary.visible=rotary
-   node.start.position.z=rotary?-1.74:-.96
+   const mode=a.orders[i]<0?a.command:a.orders[i]
+   node.kick=Math.max(0,node.kick-dt*6)
+   node.heat=drive||state.freeReload?0:Math.max(0,node.heat-dt*(node.hot?.48:.19))
+   if(node.heat<.32||drive)node.hot=false
+   pose(node,t,mode===7?.22:extension,type,hp,drive)
    node.spin=T.MathUtils.damp(node.spin,rotary&&node.contact?29:0,9,dt)
    node.rotary.rotation.z+=node.spin*dt
-   const {side}=node
-   let contact=node.contact
-   if(!contact||contact.enemy||contact.angry===false||contact.h<=0||contact.shielded||contact.o.position.distanceToSquared(p)>112**2||t>=node.next){
-    contact=pickContact(foes,locked,p,hold,side,yaw)
-   }
-   if(rescue&&t>=interceptAt&&t>=node.next){
-    const threat=shots.find(b=>b.enemy&&b.life>0&&b.o.position.distanceToSquared(p)<23*23&&axis.copy(p).sub(b.o.position).dot(b.v)>0)
-    if(threat)contact=threat
+   let contact=null
+   if(enabled&&!melee&&mode!==7){
+    if(drive&&fallback)contact=fallback
+    else if(mode===3){
+     if(t>=node.next||node.contact?.enemy)contact=shots.find(b=>!threats.has(b)&&b.enemy&&b.life>0&&b.o.position.distanceToSquared(p)<36**2&&axis.copy(p).sub(b.o.position).dot(b.v)>0)
+     if(contact)threats.add(contact)
+    }else if(mode===2)contact=pickContact(foes,null,p,hold,node.side,yaw)
+    else if(mode===4)contact=air??=prefer(foes,p,a.priority,true)
+    else if(mode===1)contact=cursor
+    else if(mode===6)contact=trigger?(focus||cursor):null
+    else contact=focus||(trigger?cursor:fallback)
    }
    node.contact=contact
    if(contact)hold.add(contact)
-   if(!updateAim(node,dt,type)||!contact||t<node.next)continue
-   const config=turretRounds[type]
-   node.next=t+(rescue?.22:.19)*(contact.enemy?1:config.delay)
-   if(contact.enemy){interceptAt=t+.66;node.contact=null}
+   const aligned=updateAim(node,dt,type)
+   if(!contact||contact.aimOnly&&!trigger||node.hot&&!drive)continue
+   if(mode===5&&!drive){broad.push({node,i,aligned});continue}
+   if(aligned&&t>=node.next)shoot(node,i)
+  }
+  if(broad.length&&broad.every(b=>b.aligned&&b.node.next<=t))
+   for(const {node,i} of broad)shoot(node,i)
+  function shoot(node,i){
+   const contact=node.contact,type=types[i],tune=a.tuning[i],config=turretRounds[type]
+   const speed=[.74,1,1.32][a.rates[i]]
+   node.next=t+Math.max(.046,(rescue?.22:.19)*(contact.enemy?1:config.delay)/(speed*(1+.045*tune)*(drive?1.8:1)))
+   if(contact.enemy){node.next=t+.39;node.contact=null}
    node.start.getWorldPosition(origin)
-   launch(type,origin,contact,rescue?8:10,altitude,()=>blocks++)
+   launch(type,origin,contact,(rescue?8:10)*(1+.08*tune+.03*Math.min(5,Math.floor(a.turretXP[i]/60)))*(level===30?1.15:1)*(level>=8&&['laser','rockets','breaker'].includes(type)?1.18:1),altitude,()=>blocks++,i,
+    Math.max(.3,1-.09*tune-(level>=15?.18:0)+(speed-1)*.42),a.color)
+   node.kick=1
+   node.heat=Math.min(1,node.heat+(drive?0:type==='gatling'?.027:.081)*speed)
+   if(node.heat>=1)node.hot=true
    volleys++
-   sound(rotary?255:rescue?920:710,rotary?.029:.047,rotary?.003:.006)
+   if(i%2===0)sound(type==='gatling'?255:rescue?920:710,.033,.005)
   }
  }
- return {step,draw:()=>({volleys,blocks}),hide(){for(const node of nodes)node.contact=null}}
+ // Fade only the mounts projected across the aiming reticle.
+ function clearSight(camera,enabled){
+  for(const node of nodes){
+   if(!node.root.visible)continue
+   node.socket.getWorldPosition(origin)
+   origin.project(camera)
+   const fade=enabled&&origin.z<1&&origin.z>0&&Math.abs(origin.x)<.15&&Math.abs(origin.y)<.23
+   if(node.faded===fade)continue
+   node.faded=fade
+   for(const [o,normal,ghost] of node.solid)o.material=fade?ghost:normal
+  }
+ }
+ function display(n,types,t=0){
+  nodes.forEach((node,i)=>{
+   node.root.visible=i<n
+   if(i<n)pose(node,t,1,types[i],1,false)
+  })
+ }
+ display(0,[])
+ return {step,display,clearSight,draw:()=>({volleys,blocks,heat:nodes.filter(n=>n.root.visible).map(n=>n.heat)}),hide(){for(const node of nodes){node.contact=null;node.root.visible=false}}}
 }

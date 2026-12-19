@@ -1,3 +1,4 @@
+import {splashNames} from './oil-audio'
 // Reuse decoded buffers. A source only lives for one hit or one active loop.
 export function samples(prefs,context,duck){
  const buffers=new Map(),next=new Map(),beds=new Map()
@@ -14,9 +15,34 @@ export function samples(prefs,context,duck){
   }
   return buffers.get(name)
  }
+ // Only one oil sound at a time. A new pickup fades the previous one out.
+ let currentOil,oilId=0
+ function fadeOil(){
+  oilId++
+  if(!currentOil)return
+  const {source,gain}=currentOil,now=ctx.currentTime
+  currentOil=null
+  gain.cancelScheduledValues(now)
+  gain.setTargetAtTime(0,now,.015)
+  source.stop(now+.08)
+ }
+ async function oil(name,volume,rate,offset){
+  if(!prefs.sound||!prefs.effects||paused||document.hidden)return
+  ready()
+  fadeOil()
+  const id=oilId,now=ctx.currentTime,buffer=await load(name)
+  if(!buffer||id!==oilId||ctx.currentTime-now>.6)return
+  const item=currentOil=play(buffer,0,ctx.fxOutput,rate,false,offset)
+  const start=ctx.currentTime,end=start+(buffer.duration-offset)/rate
+  item.gain.linearRampToValueAtTime(volume,start+.045)
+  item.gain.setValueAtTime(volume,end-.22)
+  item.gain.linearRampToValueAtTime(0,end-.01)
+  item.source.onended=()=>{if(currentOil===item)currentOil=null}
+ }
  function mix(){
   if(!ctx)return
   const live=prefs.sound&&!paused&&!document.hidden
+  if(!live||!prefs.effects)fadeOil()
   voice.gain.setTargetAtTime(live?prefs.voice/100:0,ctx.currentTime,.018)
   weather.gain.setTargetAtTime(live?prefs.ocean/100:0,ctx.currentTime,.06)
   if((!live||!prefs.voice)&&line?.source){
@@ -34,7 +60,7 @@ export function samples(prefs,context,duck){
   voice=ctx.createGain();weather=ctx.createGain()
   voice.connect(ctx.destination);weather.connect(ctx.destination)
   mix()
-  for(const name of ['burst','swing','lock','shell','heavy','dash','parry','clang','fire','flak'])load(name)
+  for(const name of ['burst','swing','lock','shell','heavy','dash','parry','clang','fire','flak',...splashNames,'oilDraw','oilSurge'])load(name)
  }
  function play(buffer,gain,output,rate=1,loop=false,offset=0){
   const source=ctx.createBufferSource(),node=ctx.createGain()
@@ -105,5 +131,5 @@ export function samples(prefs,context,duck){
   }
  }
  document.addEventListener('visibilitychange',mix)
- return {step,hit,say,mix,ready,pause(value){paused=value;mix()}}
+ return {step,hit,oil,say,mix,ready,pause(value){paused=value;mix()}}
 }

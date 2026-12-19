@@ -15,7 +15,7 @@ export function makeDirector(){
   node.hidden=Math.abs(v.x)>1||Math.abs(v.y)>1||Math.abs(v.z)>1
   node.style.left=(50+50*v.x)+'%';node.style.top=(50-50*v.y)+'%'
  }
- return (guns,t,c,enabled,mark,muzzle,beam,cool)=>{
+ return (guns,t,c,enabled,mark,muzzle,beam,cool,status)=>{
   hud.hidden=!enabled
   if(!enabled){recent=null;return}
   const tracking=guns.right!==null&&!guns.chord&&t-guns.right>=.23
@@ -32,8 +32,8 @@ export function makeDirector(){
    if(point.distanceToSquared(mark.o.position)>.04)project(lead,point,c)
   }
   const timer=n=>n>t?(n-t).toFixed(1):'OK'
-  readout.textContent=tracking?(cool?'RELOAD  '+cool.toFixed(1):'LOCK  '+guns.locks.length+' / 6  ·  RELEASE'):
-    'T  '+timer(guns.ready.torpedo)+'    /    L+R  '+timer(guns.ready.barrage)
+  readout.textContent=tracking?(cool?'RELOAD  '+cool.toFixed(1):status.name==='MISSILES'?'LOCK  '+guns.locks.length+' / 6  ·  RELEASE':status.name+'   '+Math.round(status.charge*100)+'%'):
+    'CAP '+Math.floor(status.energy)+'    /    L+R  '+timer(guns.ready.barrage)
   readout.classList.toggle('tracking',tracking)
  }
 }

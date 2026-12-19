@@ -1,3 +1,7 @@
+import {payload} from './payload'
+import {heavyBattery} from './heavy'
+import {loadArsenal,commands,slots,active,rewards} from './arsenal.mjs'
+import {oilAudio,fallAudio} from './oil-audio'
 import {offlineDownload} from './offline'
 import {damageStage} from './uniform'
 import {samples as makeClips} from './samples'
@@ -72,6 +76,7 @@ let guard=false,leftAt=null,rushReady=0,counterUntil=-1,meleeUntil=0
 const framing=new Framing(),combatView=new CombatView()
 const guns=new Gunnery(),director=makeDirector()
 function cancelInput(){
+ ordering=null;wheel.hidden=true
  guns.cancel()
  guard=false;leftAt=null;counterUntil=-1
  rightAt=null;guardUntil=-1;blade.cancel();combo.flush()
@@ -116,7 +121,7 @@ body.add(loadout)
 const foam=foamTrails(s,sea),streaks=trails(s),fx=effects(s)
 const ordnance=makeOrdnance(s,fx)
 const blade=makeBlade(s,fx,sound)
-const drawBullets=tracerField(s),warnings=threatDisplay(),falls=makeFalls(s,fx,wreckage)
+const drawBullets=tracerField(s),warnings=threatDisplay(),falls=makeFalls(s,fx,wreckage,(q,heavy)=>fallSounds.impact(q,heavy,p))
 let volleyIndex=0,teamReady=0,mixedReady=0,lastStrike=-10,lastBlade=false
 const teams=new Map()
 const suction=absorption(s,fx,sound)
@@ -157,15 +162,19 @@ try{if(localStorage.tidePilot==='kai')firstPilot='kai'}catch{}
 selectPilot(firstPilot)
 $('sizes').innerHTML=waveSizes.map(n=>'<button data-choice="size" value="'+n+'">'+n+'</button>').join('')
 const catalog=key=>key==='automatic'?turretRounds:rounds
-const sortie={pilot:firstPilot,size:1024,guns:4,primary:'pulse',automatic:'pulse'}
+const sortie={pilot:firstPilot,size:1024,guns:0,arsenal:loadArsenal(),primary:'pulse',automatic:'pulse'}
 try{
  const saved=JSON.parse(localStorage.tideAssault)
  if(waveSizes.includes(saved.size))sortie.size=saved.size
- if([2,4].includes(saved.guns))sortie.guns=saved.guns
+ sortie.arsenal=loadArsenal(saved.arsenal||{})
  for(const key of ['primary','automatic'])if(Object.hasOwn(catalog(key),saved[key]))sortie[key]=saved[key]
  sortie.mounts=loadMounts(saved.mounts,sortie.automatic)
 }catch{}
 sortie.mounts??=loadMounts(null,sortie.automatic)
+try{
+ const clears=Number(localStorage.tideClears49)||0
+ sortie.arsenal.drops.forEach((_,i)=>{if(clears&(1<<i))sortie.arsenal.drops[i]=true})
+}catch{}
 const kit=locker(s,sortie,()=>menu('')),oil=kit.oil
 let trainingHull=oil.hull,reward='',rewardUntil=0,bonusUntil=0,slowUntil=0
 const stat=i=>oil.levels[i]
@@ -178,9 +187,12 @@ function harvest(all=false){
  const pools=[]
  const amount=oil.collect(all?null:p,pools)
  if(!amount){if(!all)message(oil.pending?'MOVE WITHIN 70 M OF A SLICK':'NO BLOOD OIL NEARBY');return}
- if(!all)suction.begin(pools,t,p,prefs.blood)
+ if(!all){
+  suction.begin(pools,t,p,prefs.blood)
+  if(prefs.blood)oilSounds.draw(pools)
+ }
  blood.refresh();reward='+'+amount+' BLOOD OIL   /   '+(all?'BANKED':'ABSORBED')
- rewardUntil=t+2.3;kit.save();sound(1040,.25)
+ rewardUntil=t+2.3;kit.save();if(all||!prefs.blood)sound(1040,.25)
  if(end)$('receipt').textContent=reward+'   /   '+oil.wallet+' BANKED'
 }
 window.addEventListener('pagehide',()=>kit.save())
@@ -191,6 +203,8 @@ for(const key of ['primary','automatic']){
  select.onchange=()=>{sortie[key]=select.value;if(key==='automatic')sortie.mounts.fill(select.value);configure()}
 }
 function configure(){
+ $('automatic').disabled=sortie.guns===0
+ $('rigLevel65').textContent='RIGGING '+stat(4)+'   /   '+sortie.guns+' AUTO TURRETS   ·   L TO TRAIN IN GAME'
  for(const key of ['primary','automatic']){
   const item=catalog(key)[sortie[key]]
   $(key).style.borderColor='#'+item.color.toString(16).padStart(6,'0')
@@ -209,7 +223,7 @@ function configure(){
  }
  $('waveHint').innerHTML=isFleet(sortie.size)?'Hold V for melee. 3,072 enemies is the most demanding setting.':worldSetup?'Start at Azure Haven or your last saved beacon.':sortie.size>48?'Hit <b>lime Blooms</b> to detonate nearby enemies.':'Choose 96 or 144 to face explosive Blooms.'
  $('sizeLabel').textContent+=' · '+(sortie.size<=48?'LIGHT':sortie.size<=144?'MEDIUM':sortie.size===1024?'DENSE':'EXTREME')
- $('role').textContent=sortie.pilot==='kai'?'Kai · Automatic fire builds extra stagger.':'Rin · Turrets intercept nearby enemy shots.'
+ $('role').textContent=sortie.pilot==='kai'?'Kai · Automatic fire builds extra stagger.':'Rin · Select Defensive to intercept incoming shots.'
 }
 document.querySelectorAll('[data-choice]').forEach(btn=>btn.onclick=()=>{
  const key=btn.dataset.choice
@@ -257,7 +271,7 @@ let skimTap=false
 const diving=()=>plunge.active?!plunge.skim:!surf.grounded&&surf.vy<0&&(!keys.Space||en<1)&&!surf.pullout&&!skimTap
 function evade(){
  if(evaded)return
- evaded=true;slowUntil=t+.32;world?.extra.gain(16);en=Math.min(100,en+20);sound(930,.14)
+ heavyBank.gain(12);evaded=true;slowUntil=t+.32;world?.extra.gain(16);en=Math.min(100,en+20);sound(930,.14)
  if(!surf.grounded&&tricks.start(keys,selected,false,Math.max(2,p.y-water.h))){
   surf.vy=Math.max(16,surf.vy);bonusUntil=t+3;slowUntil=t+.32
   message('AIR DODGE   /   OVERDRIVE',.78)
@@ -285,6 +299,7 @@ document.addEventListener('pointerlockchange',()=>{
 document.addEventListener('mousemove',e=>{
  if(!free()||intro||(!captured()&&e.target!==r.domElement))return
  if(!Number.isFinite(e.movementX+e.movementY))return
+ if(ordering){ordering.x+=e.movementX;ordering.y+=e.movementY;updateWheel();return}
  mouseDX+=e.movementX
  mouseDY+=e.movementY
 })
@@ -304,6 +319,30 @@ function saveSettings(){
 }
 const score=soundtrack(prefs,audioContext,saveSettings)
 const clips=makeClips(prefs,audioContext,score.duck)
+const oilSounds=oilAudio(clips.oil)
+const fallSounds=fallAudio(clips.hit)
+const arsenal=sortie.arsenal,heavyBank=heavyBattery(s,fx,clips,sound,message)
+let ordering=null,lastBars=""
+const wheel=$('ordersWheel')
+wheel.innerHTML=commands.map((name,i)=>'<b style="left:'+(50+40*Math.sin(i*Math.PI/4))+'%;top:'+(50-40*Math.cos(i*Math.PI/4))+'%">'+name+'</b>').join('')+'<span>RELEASE T<br>GROUP ORDER</span>'
+function chooseOrder(order){
+ arsenal.command=order
+ message(commands[order].toUpperCase()+'  /  '+sortie.guns+' MOUNTS',.84)
+ kit.save();sound(730,.09)
+}
+function endOrder(){
+ if(!ordering)return
+ chooseOrder(wheel.hidden?(arsenal.command+1)%commands.length:ordering.id)
+ wheel.hidden=true;ordering=null
+}
+function updateWheel(){
+ if(!ordering||performance.now()-ordering.when<220)return
+ wheel.hidden=false
+ const {x,y}=ordering
+ if(Math.hypot(x,y)>9)ordering.id=(Math.round(Math.atan2(x,-y)*4/Math.PI)+8)%8
+ wheel.querySelectorAll('b').forEach((b,i)=>b.classList.toggle('on',i===ordering.id))
+}
+
 let nextCue=0
 function sound(f,len=.08,vol=.045){
  if(!prefs.sound)return
@@ -325,7 +364,10 @@ settings()
 function menu(name){
  score.menu(name,started);clips.pause(!!name)
  $('locker').hidden=name!=='locker'&&name!=='levels'
- if(name==='locker'||name==='levels')kit.show(name==='levels',world?.port()==='haven')
+ if(name==='locker'||name==='levels'){
+  kit.show(name==='levels',world?.port()==='haven',selected)
+  $('sheet').scrollTop=0
+ }
  if(page==='levels')hp=Math.min(oil.hull,hp+Math.max(0,oil.hull-trainingHull))
  if(name==='levels')trainingHull=oil.hull
  cancelInput();page=name;pause=!!name;keys={};surf.cancel();fireQueued=salvoQueued=false
@@ -363,6 +405,7 @@ function readyCamera(){
 }
 function launch(cinematic=false){
  if(started||pause)return
+ if(!practice&&!batteries)equipTeam()
  combatView.reset()
  if(!practice)pitch=startPitch()
  clips.pause(false);clips.ready();p.y=camHeight=water.h;started=true;readyCamera();capture();intro=cinematic?3.18:0;$('splash').hidden=true;$('hud').hidden=intro>0
@@ -404,8 +447,9 @@ function equipTeam(){
  wing?.show(false);batteries?.hide()
  if(!teams.has(selected)){
   const other=roster[selected==='rin'?'kai':'rin']
-  const ally=range||campaign&&!world?null:partner(s,other,fx,damage,message,supportShot)
-  const turrets=turretPair(rig,range||campaign&&!world?4:sortie.guns,selected==='rin',sound)
+  const ally=!assault?null:partner(s,other,fx,damage,message,partnerShot)
+  const turrets=turretPair(rig,10,selected==='rin',sound)
+  rig.payload=payload(rig,selected==='rin')
   teams.set(selected,{ally,turrets})
  }
  const team=teams.get(selected)
@@ -415,7 +459,7 @@ function changePilot(){
  const third=world?.command.state.crew??-1
  const next=selected==='kai'?'rin':selected==='rin'&&third>=0?['mira','aya','sol'][third]:'kai'
  selectPilot(next);sortie.pilot=next
- if(assault||range||campaign)equipTeam()
+ if(!practice)equipTeam()
  fx.pulse(p,6,0x97ffff,.32);sound(860,.14);message(next.toUpperCase()+'   /   IN COMMAND',.86)
 }
 function jointAttack(){
@@ -504,7 +548,7 @@ function startTorment(cinematic,large=false,open=false){
      campaign.dispose();campaign=null
      if(deep)this.move(p.x,p.z)
     }
-    cancelInput();guns.reset();ordnance.clear();falls.clear();lastStrike=-10;volleyIndex=0;aerial.reset();rushReady=meleeUntil=0;framing.reset();combatView.reset();style=new Style();guardReady=0;blade.clear();wreckage.clear();suction.clear();oil.cancel();combo.reset();plunge.reset();wing?.combo.reset();fleetNear=null
+    cancelInput();guns.reset();ordnance.clear();falls.clear();heavyBank.reset();lastStrike=-10;volleyIndex=0;aerial.reset();rushReady=meleeUntil=0;framing.reset();combatView.reset();style=new Style();guardReady=0;blade.clear();wreckage.clear();suction.clear();fallSounds.clear();oil.cancel();combo.reset();plunge.reset();wing?.combo.reset();fleetNear=null
     for(const e of foes){e.h=0;s.remove(e.o)}
     for(const b of shots){b.life=0;retire(b)}
     shots=[];foes=[];ripples.pending.length=0;target=hover=null;auto=false
@@ -548,6 +592,7 @@ document.addEventListener('click',e=>{
 function message(str,life=1.2){notice=str;ttl=t+life}
 function move(){return V(+!!keys.KeyD-!!keys.KeyA,0,+!!keys.KeyS-!!keys.KeyW).normalize().applyAxisAngle(up,yaw)}
 function down(k){
+ if(k==='Escape'&&ordering){ordering=null;wheel.hidden=true;return}
  if(page==='prefs'&&['INPUT','SELECT'].includes(document.activeElement?.tagName)&&k!=='Escape')return
  if(studio.active){
     if(k==='Escape')studio.close()
@@ -557,8 +602,9 @@ function down(k){
  }
  if(intro>0){intro=0;$('hud').hidden=hidden;readyCamera()}
  if(k==='KeyU'&&page==='pressure'){menu('');return}
+ if(k==='KeyL'&&page==='levels'){menu('');return}
  if(k==='KeyQ'&&page==='locker'){$('equip').click();return}
- if(range&&k==='KeyF')return
+ if(range&&k==='KeyF'&&free()){range.auto=!range.auto;return}
  if(k==='KeyF'&&started&&!photo&&!practice&&end!=='Hull lost'&&(!pause||page==='reward'||end)){
   if(world&&!world.roaming()&&page!=='reward'){message('FINISH THE BATTLE TO COLLECT');return}
   if(!world&&!end){message('FINISH THE BATTLE TO COLLECT');return}
@@ -575,7 +621,7 @@ function down(k){
  if(world&&k==='KeyM'&&!end&&!photo&&(!page||page==='chart')){
   menu(page?'':'chart');return
  }
- if(world&&(k==='KeyG'||k==='KeyB')&&free()){world.start(k==='KeyB');return}
+ if(world&&(k==='KeyG'||k==='BracketRight')&&free()){world.start(k==='BracketRight');return}
  if(k==='Escape'||k==='KeyP'){
   if(photo){photo=false;c.copy(gameplayCamera);resize();menu('')}
   else if(page)close()
@@ -601,11 +647,15 @@ function down(k){
   return
  }
  if(range){
-  if(k==='KeyB'){range.auto=!range.auto;return}
+  if(k==='KeyI'&&!world){
+   range.unlimited=!range.unlimited;heavyBank.ready.fill(0)
+   message('FREE RELOAD   /   '+(range.unlimited?'ON':'OFF'));return
+  }
+  if(k==='KeyN'&&!campaign){range.pattern=(range.pattern+1)%3;message(['PATROL','FORMATION','EVASIVE'][range.pattern]);return}
   if(k==='KeyG'){range.fire=!range.fire;return}
   if(k==='KeyR'){
    for(const b of shots)retire(b)
-   shots.length=0;range.reset();campaign?.reset();ordnance.clear();aerial.reset();combo.reset();blade.clear();plunge.reset();cancelInput()
+   shots.length=0;range.reset();kit.stats65.fill(0);heavyBank.reset();campaign?.reset();ordnance.clear();aerial.reset();combo.reset();blade.clear();plunge.reset();cancelInput()
    target=hover=null;auto=false;en=100;hp=oil.hull;dash=0;vel.set(0,0,0);cool=[0,0,0];guns.reset()
    p.set(0,sea(0,0,t).h,0);camHeight=p.y;yaw=0;pitch=.02;keys={};Object.assign(surf,new Surfer())
    message('RANGE RESET',.6);return
@@ -615,9 +665,11 @@ function down(k){
  if(k==='KeyN'&&!practice){jointAttack();return}
  if(wing&&/^Digit[1-4]$/.test(k)){wing.order(+k.slice(-1));sound(555);return}
  if(k==='KeyQ'&&!practice){menu('locker');return}
- if(k==='KeyL'&&world){
-  if(world.port())menu('levels')
-  else message('TRAIN AT A SAFE PORT AFTER BATTLE')
+ if(k==='KeyL'){menu('levels');return}
+ if(k==='KeyB'&&!practice){if(range?.unlimited)heavyBank.gain(100);heavyBank.activate(t,stat(4));return}
+ if(k==='BracketLeft'&&!practice&&!bladeMode){guns.pending.push({type:'torpedo'});return}
+ if(k==='KeyT'&&!practice){
+  ordering={x:0,y:0,id:arsenal.command,when:performance.now()}
   return
  }
  if(k==='Space'&&!plunge.active&&surf.canSkim(p.y-water.h)){skimTap=true;return}
@@ -630,7 +682,6 @@ function down(k){
  }
  if(practice&&['KeyX','KeyZ','KeyC','KeyJ','KeyK','m0','m2'].includes(k))return
  if(!practice&&!bladeMode){
-  if(k==='KeyT'){guns.pending.push({type:'torpedo'});return}
   if(k==='m0'||k==='m2'){
    guns.press(k==='m0'?'L':'R',t)
    if(guns.chord){fireQueued=false;return}
@@ -708,11 +759,19 @@ function down(k){
 onkeydown=e=>{
  if(e.code==='Tab'&&free())e.preventDefault()
  if(e.target instanceof HTMLButtonElement&&(e.code==='Enter'||e.code==='Space'))return
- if(page==='prefs'&&['INPUT','SELECT'].includes(e.target.tagName)&&e.code!=='Escape')return
+ if((page==='prefs'||page==='locker')&&['INPUT','SELECT'].includes(e.target.tagName)&&!['Escape','KeyQ'].includes(e.code))return
  if(['Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault()
+ if(e.code==='KeyT'&&free())e.preventDefault()
+ if(e.code==='KeyX'&&e.altKey&&auto&&free()){
+  e.preventDefault()
+  const next=cycle(contacts(),target,1,p,v=>v.clone().project(c))
+  if(next)target=next
+  return
+ }
  if(!e.repeat)down(e.code)
 }
 onkeyup=e=>{
+ if(e.code==='KeyT')endOrder()
  if(e.code==='Space'&&keys.Space&&free())surf.release()
  keys[e.code]=false
 }
@@ -761,6 +820,9 @@ window.addEventListener('wheel',e=>{
  if(studio.active){studio.zoom(e.deltaY);return}
  if(free()&&!practice&&e.deltaY&&!e.ctrlKey){
   e.preventDefault()
+  if(ordering){
+   ordering.id=(ordering.id+Math.sign(e.deltaY)+8)%8;ordering.x=ordering.y=0;ordering.when=-1000;updateWheel();return
+  }
   if(!e.altKey){
    const melee=e.deltaY>0
    if(melee===bladeMode)return
@@ -774,6 +836,13 @@ window.addEventListener('wheel',e=>{
    sound(melee?845:495,.08)
    message(melee?'MELEE   ·   LEFT LIGHT   /   RIGHT HEAVY':'SHOOTER   /   LEFT CLICK',1)
    return
+  }
+  if(!e.shiftKey){
+   const count=slots(stat(4))
+   if(count===1){message('Q   /   WEAPONS    ·    NEXT SLOT AT RIG 10');return}
+   guns.cancel();keys.m2=false
+   arsenal.slot=(arsenal.slot+Math.sign(e.deltaY)+count)%count
+   kit.save();message('HEAVY SLOT '+(arsenal.slot+1),.6);return
   }
   if(!auto)return
   if(t-scrollAt<.095)return
@@ -809,10 +878,10 @@ function takeHit(amount){
  hurtUntil=t+(storm?.45:.32)
  if(!hp)finish('Hull lost')
 }
-function roundHit(e,n,altitude,aux,dir,point,ammo){
+function roundHit(e,n,altitude,aux,dir,point,ammo,bay=-1){
  const type=ammo||(aux?sortie.automatic:sortie.primary)
  const {scale,color}=rounds[type]
- const hit={dir,point,color,heavy:type==='breaker'}
+ const hit={dir,point,color,bay,mainId:aux?undefined:kit.main,heavy:type==='breaker'}
  if(type==='pulse'||e.shielded)return damage(e,n,altitude,aux,1,hit)
  const center=e.o.position
  const targets=links(type,e,dir&&dist(e)>160?foes:contacts(),dir)
@@ -827,7 +896,7 @@ function roundHit(e,n,altitude,aux,dir,point,ammo){
  for(const link of targets){
   const q=link.to.o.position
   if(type!=='burst')fx.link(link.from,q,color)
-  damage(link.to,n*scale*link.scale,altitude,aux,1,{color,secondary:true,link:true,
+  damage(link.to,n*scale*link.scale,altitude,aux,1,{color,secondary:true,link:true,bay,
    dir:q.clone().sub(link.from).normalize()})
  }
 }
@@ -835,9 +904,22 @@ function damage(e,n,altitude=0,aux=false,stagger=1,hit={}){
  if(e.h<=0||end)return
  if(world?.roaming()&&!aux&&!hit.secondary)e.alertUntil=t+5
  if(!aux&&!hit.secondary)n*=style.bonus
+ if(hit.mainId!==undefined){
+  const id=hit.mainId
+  n*=1+Math.min(5,Math.floor(arsenal.primaryXP[id]/50))*.04
+  if(!range&&!e.shielded)arsenal.primaryXP[id]++
+ }
  n*=1+(hit.melee?.06*stat(5):aux?.04*stat(4):.04*stat(3))
  if(e.legend&&aux)n*=.23
  if(e.guardian&&aux)n*=.24
+ const register=amount=>{
+  if(hit.bay>=0){
+   kit.stats65[hit.bay]+=amount
+   if(!range)arsenal.turretXP[hit.bay]++
+  }
+  if(!aux)heavyBank.gain(Math.min(5,amount*.038))
+ }
+ if(range&&(e.guardian||e.dummy))register(n)
  if(e.guardian&&range){range.hit(e,n,t,hit.point||e.o.position);return}
  if(e.dummy){
   range.hit(e,n,t,hit.point||e.o.position)
@@ -907,7 +989,7 @@ function damage(e,n,altitude=0,aux=false,stagger=1,hit={}){
   lastBlade=bladeHit;lastStrike=t
  }
  const armor=armorHit(e,n,localX,t)
- n=hit.move==='SABOT'?Math.max(n,armor.n):armor.n
+ n=hit.move==='SABOT'?Math.max(n,armor.n):armor.n+Math.max(0,n-armor.n)*Math.min(1,(hit.pierce||0)*.16)
  if(armor.broken){
   const side=armor.plate?1:-1
   const chip=e.o.localToWorld(V(side,.2,2.6))
@@ -916,6 +998,7 @@ function damage(e,n,altitude=0,aux=false,stagger=1,hit={}){
  }
  const before=e.h,wasStunned=e.stun>0
  e.h-=n*(e.stun>0?2:1)
+ register(before-Math.max(0,e.h))
  if(storm&&e.boss&&!e.guardian&&!e.enraged)e.h=Math.max(e.max/2,e.h)
  if((!storm||e.stun<=0)&&(!e.guardian||(!aux&&e.stun<=0)))e.heat+=n*stagger*skimFactor(skimUntil,t,manual)*(aux&&selected==='kai'?2.45:1.45)
  if(e.heat>=(e.limit||90)&&e.stun<=0){e.stun=e.guardian?.8:storm?(e.boss?1.3:1.65):2.2;e.heat=0;fx.flash(e.o.position,15,0xffb920)}
@@ -951,7 +1034,7 @@ function damage(e,n,altitude=0,aux=false,stagger=1,hit={}){
   else{fx.boom(e.o.position,e.boss?2:1);sound(120,.58,.1)}
   s.remove(e.o);foes=foes.filter(f=>f!==e);if(fleetNear)fleetNear=fleetNear.filter(f=>f!==e);if(!hit.ordnance&&(!e.swarm||e.large))shake=.15
   if(e.submerged){message(e.kind.toUpperCase()+' DOWN',.65);return}
-  if(e.guardian){campaign.win();if(world)world.won();else finish(missions[campaign.index].boss+' defeated');return}
+  if(e.guardian){arsenal.drops[campaign.index]=true;kit.save();message(rewards[campaign.index].toUpperCase()+' CORE RECOVERED',2);campaign.win();if(world)world.won();else finish(missions[campaign.index].boss+' defeated');return}
   if(storm){
    if(!e.swarm||e.large)message(e.kind.toUpperCase()+' DOWN')
    if(storm.down(e,t)){if(world)world.won();else finish(assault?'Fleet victorious':'Torment cleared')}
@@ -965,6 +1048,12 @@ const dist=e=>e.o.position.distanceTo(p)
 function stream(from,to,power,tint){
  const v=to.clone().sub(from).setLength(225)
  shots.push({batched:true,o:{position:from.clone()},v,life:1.32,tint,assist:power,enemy:false,m:false,altitude:0})
+}
+function partnerShot(from,e,power,tint,side){
+ const selectedGun=side>0?arsenal.mateRight:arsenal.companion
+ if(!selectedGun)return supportShot(from,e,power,tint)
+ const kind=['pulse','gatling','arc','rockets','laser'][selectedGun]
+ ordnance.launch(kind,from,e,power*(kind==='gatling'?2.4:.85),0,null,-1,.92,arsenal.color)
 }
 function supportShot(from,e,power,tint){
  stream(from,intercept(from,e.o.position,e.velocity),power,tint)
@@ -1242,7 +1331,7 @@ function step(dt){
    const forward=Math.sqrt(radius*radius-sideOffset()**2)
    const elevation=T.MathUtils.lerp(
     Math.asin(Math.min(.95,verticalOffset()/Math.hypot(forward,v.y)))-Math.atan2(v.y,forward),
-    Math.atan2(widePosition().y-target.o.position.y,forward+21.5),combatView.mix)
+    Math.atan2(widePosition().y-target.o.position.y,forward+21.5+.22*sortie.guns),combatView.mix)
    if(closeCombat){
     const change=(wideView()?elevation:clip(elevation,-.28,.49))-pitch
     pitch+=clip(change*(1-Math.exp(-4*dt)),-dt*.85,dt*.85)
@@ -1271,9 +1360,15 @@ function step(dt){
   world?.extra.gain(b.missile?9:3)
  })
  const mark=target?.h>0?target:hover?.h>0?hover:null
- if(guns.scan(t,contacts(),p,c,mark))sound(720+guns.locks.length*65,.065)
+ updateWheel()
+ if([0,7].includes(active(arsenal,stat(4)))&&guns.scan(t,contacts(),p,c,mark))sound(720+guns.locks.length*65,.065)
  const pulse=(fireQueued||keys.m0&&!guns.chord||keys.KeyJ)&&!cool[0]
  if((salvoQueued||keys.KeyK)&&!cool[1])guns.pending.push({type:'salvo'})
+ const eligible=practice?[]:responders()
+ const aim65=sight.point(mark,!!target)
+ rig.payload?.update(active(arsenal,stat(4)),t,dt,keys.m2&&!bladeMode,closeCombat,heavyBank.report().drive>0)
+ const drive=!practice&&heavyBank.step(dt,t,{a:arsenal,rank:stat(4),yaw,p,mark,aim:aim65,foes:contacts(),hostiles:eligible,rig,guns,damage,altitude:Math.max(water.surge*16,p.y-water.h),range,wing,deep:world?.extra.deep||campaign?.deep})
+ cool[1]=Math.max(0,heavyBank.ready[heavyBank.slot]-t)
  if(pulse||guns.pending.length){
   const aim=sight.point(mark,!!target)
   if(pulse){
@@ -1285,6 +1380,10 @@ function step(dt){
    rig.kick(side,tip,t)
    muzzle=rig.socket(side)
    fx.flash(muzzle,2.4,color,.06)
+   if(id!==2&&side===1){
+    fx.streak(muzzle,0xf7bf65,V(4*Math.cos(yaw),3.2,-4*Math.sin(yaw)),.31,.075,.5,18)
+    fx.streak(muzzle,0xc2cfea,V(.18,2.3,.21),.85,.11,.27,0)
+   }
    if(id===2){
     for(const missile of shots)if(missile.enemy&&missile.missile&&missile.life>0){
      const ray=aim.clone().sub(muzzle).normalize(),delta=missile.o.position.clone().sub(muzzle)
@@ -1304,9 +1403,8 @@ function step(dt){
    }
    cool[0]=interval*(world?.extra.speed??1)/(t<bonusUntil?1.30:1);id===0?clips.hit('burst',.17,.15,.97+Math.random()*.06):id===6||id===1?clips.hit('flak',.24,.18):sound(390,.09,.038)
   }
-  for(const {type,targets=[]} of guns.pending){
-   const salvo=type==='multi'||type==='salvo'
-   if(salvo&&cool[1]>0){message('MISSILES   /   '+cool[1].toFixed(1)+' S',.6);continue}
+  for(const {type,targets=[],used} of guns.pending){
+   if(used)continue
    if(t<guns.ready[type]){message(type.toUpperCase()+'   /   '+(guns.ready[type]-t).toFixed(1)+' S',.6);continue}
    if(type==='torpedo'){
     const q=from.clone();q.y=water.h-.8
@@ -1347,7 +1445,6 @@ function step(dt){
    }
    if(barrage){guns.ready.barrage=t+9;message('FULL NAVAL BARRAGE',1)}
    else if(cluster){guns.ready.cluster=t+5;message('CLUSTER MISSILES',.8)}
-   else{cool[1]=3;if(locked.length)message('SALVO   /   '+locked.length+' TARGETS',.7)}
    clips.hit(barrage?'heavy':'shell',.39,.35);clips.say('fire')
   }
   guns.pending.length=0
@@ -1369,10 +1466,13 @@ function step(dt){
  }
  if(batteries){
   pilot.rotation.y=yaw
-  if(!world?.extra.deep&&!campaign?.deep&&(!range||range.auto))batteries.step(dt,t,p,yaw,responders(),shots,target,surf.grounded?0:p.y-water.h,sortie.mounts,ordnance.launch)
+  batteries.step(dt,t,p,yaw,eligible,shots,mark,surf.grounded?0:p.y-water.h,sortie.mounts,ordnance.launch,{
+   a:arsenal,freeReload:range?.unlimited,level:stat(4),trigger:!!(pulse||keys.m0||keys.m2||keys.KeyJ),aim:sight.point(null,false),drive,melee:bladeMode||t<meleeUntil,hp:hp/oil.hull,
+   enabled:!world?.extra.deep&&!campaign?.deep&&(!range||range.auto),limit:sortie.guns
+  })
   ordnance.step(dt,t,contacts(),roundHit)
  }
- wing?.step(t,dt,p,yaw,campaign?.deep?[]:responders(),shots,target?.angry===false?null:target,world?.ship())
+ wing?.step(t,dt,p,yaw,campaign?.deep?[]:eligible,shots,target?.angry===false?null:target,world?.ship())
  for(let e of contacts()){
   if(e.h<=0||e.titan||e.dummy)continue
   let q=e.o.position;e.stun-=dt;e.heat=Math.max(0,e.heat-dt*6)
@@ -1433,7 +1533,7 @@ function step(dt){
    else if(b.track&&world?.strikeShip(q))b.life=0
    else if(graze(b,from)){
     if(t>grazeUntil)grazeCount=0
-    grazeCount++;grazeUntil=t+.68;en=Math.min(100,en+2)
+    heavyBank.gain(1.2);grazeCount++;grazeUntil=t+.68;en=Math.min(100,en+2)
     if(range)range.graze++
     world?.extra.gain(4)
     fx.streak(q,0x70ffef,V(0,5,0),1.5,.14,.18,1)
@@ -1476,7 +1576,7 @@ function step(dt){
 
 function sideOffset(){return 1.33+(wideView()?0:.12*sway)+.8*zoom}
 function widePosition(){
- const pos=V(sideOffset(),6.6-.55*zoom,21.5).applyAxisAngle(up,yaw).add(p)
+ const pos=V(sideOffset(),6.6-.55*zoom,21.5+.22*sortie.guns).applyAxisAngle(up,yaw).add(p)
  pos.y+=clip(camHeight-p.y,-.94,.65)
  // On steep swells don't let vertical lag put the free sight inside the rig.
  if(surf.grounded&&!target){
@@ -1633,7 +1733,7 @@ function frame(now){
  }
  rig.style(kit.main,stat(3),t,weapons[kit.main][4])
  $('arms').querySelector('.weapon span').textContent=weapons[kit.main][0].toUpperCase()
- rig(elapsed,velocity,sway,heightMix,dashMix,flinch,lookX,lookY,side,bank,glide,dive,trickPose,t<skimUntil)
+ rig(elapsed,velocity,sway,heightMix,dashMix,flinch,lookX,lookY,side,bank,glide,dive,trickPose,t<skimUntil||heavyBank.report().drive>0)
  wing?.draw(t)
  const cue=$('actionCue'),parry=t>=combo.ready&&(combo.index===2||combo.index<0||t-combo.ready>=.56)&&parryTarget(contacts(),p,t)
  const releaseNow=plunge.active&&plunge.pressed&&surf.canSkim(clearance)
@@ -1650,6 +1750,7 @@ function frame(now){
  kit.draw(t,p,world,practice,bonusUntil-t,t<rewardUntil?reward:'')
  if(!practice){
   wreckage.draw(t,p,fx)
+  fallSounds.step(t)
   suction.draw(t,rig,prefs.blood)
   $('absorbHint').hidden=!world?.roaming()||!!end||!overPool(p,oil.slicks,t,prefs.blood,clearance)
   blood.draw(t,p,surf.grounded,prefs.blood,fx,suction.draining.length?oil.slicks.concat(suction.draining):oil.slicks)
@@ -1691,9 +1792,15 @@ function frame(now){
  if(!world?.extra.deep&&!campaign?.deep&&(!storm||world))archipelago(elapsed)
  if(batteries){
   ordnance.draw()
-  const {volleys,blocks}=batteries.draw()
+  const {volleys,blocks,heat}=batteries.draw()
+  const heatBars=heat.map((h,i)=>'<i style="--h:'+Math.round(h*100)+'%;--c:'+(h>.77?'#ff8259':'#6df8e3')+'">'+(i+1)+'</i>').join('')
+  const data=heavyBank.report()
+  if(heatBars!==lastBars){$('heat65').innerHTML=heatBars;lastBars=heatBars}
+  $('arms').querySelectorAll('.weapon span')[1].textContent=data.name
+  $('kit').textContent+='\nT '+commands[arsenal.command].toUpperCase()+' · '+sortie.guns+' AUTO   /   '+(data.charge?'CHARGE '+Math.round(100*data.charge):'HEAT '+Math.round(100*data.heat))+'%'+(stat(4)>=25?'  B '+(data.drive?data.drive.toFixed(1)+'s':Math.floor(data.meter)+'%'):'')
+
   if(range)range.draw(t,ordnance.results)
-  else if(!campaign||world)$('aux').textContent=sortie.guns+' AUTO  ·  '+volleys+' '+(new Set(sortie.mounts.slice(0,sortie.guns)).size>1?'MIXED':turretRounds[sortie.mounts[0]].name.toUpperCase())+'  ·  N '+(teamReady>t?Math.ceil(teamReady-t)+' S':'READY')
+  else if(assault&&$('aux'))$('aux').textContent=sortie.guns+' AUTO  ·  '+volleys+' '+(new Set(sortie.mounts.slice(0,sortie.guns)).size>1?'MIXED':turretRounds[sortie.mounts[0]].name.toUpperCase())+'  ·  N '+(teamReady>t?Math.ceil(teamReady-t)+' S':'READY')
  }
  for(let e of foes)if(!e.swarm){
   const distance=e.o.position.distanceToSquared(c.position)
@@ -1739,6 +1846,7 @@ function frame(now){
  windColumns(t,p)
  bursts.draw(t)
  if(storm)setSightline(photo?null:target)
+ batteries?.clearSight(c,!photo&&!intro)
  drawBullets(shots,c)
  warnings(shots,c,p,!photo&&!hidden&&!intro&&!end)
  ocean(t,p,prefs.quality,true,!!storm,weather)
@@ -1753,7 +1861,7 @@ function frame(now){
  const mark=target?.h>0?target:sight.scan(contacts())
  const visible=!photo&&!hidden&&!intro&&!end
  points.draw(t,visible&&prefs.numbers)
- director(guns,t,c,visible&&!bladeMode&&!practice,mark,rig.socket(-side),kit.main===2,cool[1])
+ director(guns,t,c,visible&&!bladeMode&&!practice,mark,rig.socket(-side),kit.main===2,cool[1],heavyBank.report())
  sight.draw(mark,auto,t,cool[0]/weapons[kit.main][2],zoom,visible)
  if(visible){
    if(practice&&surf.windName&&!$('hint').dataset.riding){

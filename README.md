@@ -12,8 +12,13 @@ Use a desktop browser with WebGL 2, a keyboard and a mouse. Choose **Training Ra
 | Shift | Dodge or boost |
 | Space | Charge and release to jump, then hold to fly |
 | Mouse wheel | Switch between guns and melee |
-| Left / right click | Fire, launch a salvo or chain blade attacks |
-| X or middle mouse | Toggle target lock |
+| Left / right click | Fire the primary or equipped heavy weapon, or chain blade attacks |
+| X or middle mouse · Alt + X | Toggle lock · cycle targets |
+| Q · L | Rig loadout · train anywhere |
+| Alt + wheel | Cycle unlocked heavy slots |
+| T | Tap to cycle orders or hold for the command wheel |
+| B | Full Fleet Overdrive at Rigging 25 |
+| [ and ] | Quick torpedo and beacon defense |
 | M · I · 9 | Sea chart, Fleet Command and Atlas |
 | G · E | Start a mission and interact |
 | 5 | Dive or surface in free travel |
@@ -40,7 +45,11 @@ GitHub Pages serves the root of `gh-pages`. Commit source changes and the rebuil
 
 The game uses Three.js and the Barlow, Rajdhani and Orbitron fonts. See [third-party notices](docs/third-party.txt). The sea recordings are *Sea Gently Lapping Waves Far Away Seagulls* by jonathanslattermusic and *Sea Waves* by kokoreli777. The project includes ten music tracks supplied for Tidebreak.
 
-## V60 pilots and performance controls
+## V65 shooting and rigging
+
+Rigging starts at zero automatic turrets. Earn Blood Oil and press L to train. Levels 1, 3, 5, 12 and 20 add a pair each. Two extra heavy slots unlock at 10 and 18. Q opens the heavy arsenal, turret groups and workshop. In Training Range press F for auto fire, G for enemy fire, N for formations and I for free reload.
+
+## Pilots and performance controls
 
 Kai and Rin now turn their hips through spinning attacks. Their shoulders and collars follow raised arms and head turns during combat and flight.
 

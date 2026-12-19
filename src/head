@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Skate across the ocean, switch from guns to blades and hunt sea bosses in Tidebreak, a 3D browser game for keyboard and mouse."><title>TIDEBREAK　•　Open World V60</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Skate across the ocean, switch from guns to blades and hunt sea bosses in Tidebreak, a 3D browser game for keyboard and mouse."><title>TIDEBREAK　•　Open World V65</title>
 <link rel="icon" href="data:,">
 <style>
 /*FONTS*/
@@ -425,6 +425,40 @@ body.rescue #face:before,[data-pilot="rin"] .mug{background:var(--rin) 86.4% 19.
 #mixer53 output{text-align:right;color:#adfffa}
 #mixer53 select{grid-column:2/4;font:inherit;padding:.25rem;background:#153858;color:white;border:1px solid #50849b;max-width:100%}
 #prefs .row{padding-block:.32rem}
+#locker [hidden]{display:none!important}
+#sheet:has(#locker:not([hidden])){width:min(58rem,96vw)}
+#locker .dock65 nav,.grid65,.row65,.guns65,.rig65{display:grid;gap:.48rem;align-items:center;margin:.7rem 0}
+#locker .dock65 nav{grid-template-columns:repeat(4,1fr)}
+.grid65{grid-template-columns:repeat(3,minmax(0,1fr))}
+.guns65,.rig65{grid-template-columns:1fr 1fr}
+.rig65{grid-template-columns:1.8fr 1fr}
+#locker .dock65 button,#locker .dock65 select{padding:.48rem .61rem;font-size:1rem;min-width:0}
+#locker .dock65 nav button{text-align:center}
+#locker .dock65 .guns65 button{border-left:3px solid var(--tone,#79ffe9);height:100%}
+#locker .dock65 .selected65{background:#117080;outline:1px solid #70ffe8}
+.dock65 span{float:right}
+.dock65 label{font:700 .94rem Rajdhani;min-width:0}
+.title65{font:700 1.12rem Rajdhani;letter-spacing:.08em;color:#ffda74}
+.row65{grid-template-columns:2rem 1.2fr 1.3fr 1fr 4rem 6.2rem}
+#model65 canvas{display:block;position:static;width:100%;height:auto;background:radial-gradient(#245677,#0a1a34);cursor:grab;touch-action:none}
+#locker .dock65 .row65 select{margin:0;padding:.4rem}
+#locker .dock65 input{margin:0 .6rem;vertical-align:middle}
+#locker .dock65 p{margin:.7rem 0}
+#ordersWheel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:24rem;height:24rem;background:#061833cc;border:1px solid #75e6ff;border-radius:50%;z-index:25;pointer-events:none}
+#ordersWheel b{position:absolute;transform:translate(-50%,-50%);background:#102748;color:white;padding:.45rem .65rem;white-space:nowrap;font:700 1.05rem Rajdhani}
+#ordersWheel b.on{background:#ffdb76;color:#122347}
+#ordersWheel span{position:absolute;inset:44% 15%;text-align:center;font:700 1rem Rajdhani;color:#8efffb}
+#kit{white-space:pre-line;text-align:right;line-height:1.3}
+@media(max-width:680px){.row65{grid-template-columns:2rem 1fr 1fr}.rig65{grid-template-columns:1fr}.dock65 nav{grid-template-columns:1fr 1fr!important}}
+#heat65{position:absolute;right:3.3%;display:flex;gap:.18rem}
+#heat65 i{font:700 .76rem Rajdhani;color:white;text-align:center;background:linear-gradient(to top,var(--c) var(--h),#071932cc var(--h));width:1.48rem;height:1.15rem;text-shadow:0 1px 2px #000;border-bottom:1px solid #65f4e6}
+#kit{bottom:calc(5% + 7.4rem)}
+#heat65{bottom:calc(5% + 6rem)}
+#director b{bottom:calc(5% + 11rem)}
+@media(max-aspect-ratio:1/1){#kit{bottom:calc(18% + 7.4rem)}#heat65{bottom:calc(18% + 6rem)}#director b{bottom:calc(18% + 11rem)}}
+#locker .dock65 .row65{grid-template-columns:2rem 1.18fr 1.25fr 1fr 6rem 6.8rem}
+@media(max-width:680px){#locker .dock65 .row65{grid-template-columns:2rem 1fr 1fr}}
+
 </style>
 <body>
 <svg style="display:none"><defs>
@@ -450,7 +484,7 @@ body.rescue #face:before,[data-pilot="rin"] .mug{background:var(--rin) 86.4% 19.
 <text x="0" y="94" textLength="610" lengthAdjust="spacingAndGlyphs" fill="url(#silver)" style="font:900 85px Orbitron;letter-spacing:-1.8px">TIDEBREAK</text>
 <path d="M0 101h122l-9 5H-26zm495 0h110l21 5H487z" fill="#fff"/>
 </g></svg><div id="subtitle">WAVE RIDER</div></div>
-<div id="start"><button id="voyage" data-page="sortie"><svg><use href="#wing"/></svg>Open World<strong>V60</strong></button>
+<div id="start"><button id="voyage" data-page="sortie"><svg><use href="#wing"/></svg>Open World<strong>V65</strong></button>
 <button id="seven49" data-page="missions49"><svg><use href="#launch"/></svg>Seven Tides　 /　 07</button>
 <button id="assault" data-page="sortie"><svg><use href="#wing"/></svg>Fleet Assault<strong>03</strong></button>
 <button id="play"><svg><use href="#launch"/></svg>Azure Reach</button>
@@ -488,7 +522,7 @@ body.rescue #face:before,[data-pilot="rin"] .mug{background:var(--rin) 86.4% 19.
 <div><small>Boost</small><em id="energy"></em></div><span class="bar"><i id="en"></i></span>
 <div id="rep"><kbd>R</kbd> REPAIR <span id="charges"></span></div>
 </div></div>
-<div id="styleRank" hidden><strong></strong><small></small><span></span><i></i></div><div id="arms"></div>
+<div id="styleRank" hidden><strong></strong><small></small><span></span><i></i></div><div id="arms"></div><div id="heat65"></div><div id="ordersWheel" hidden></div>
  <div id="melee" class="weapon"><svg viewBox="0 0 54 32"><path d="M4 25L12 22 10 16 17 19 47 2 41 12 21 22 23 28 16 25 8 31Z M1 15Q11 1 32 4 Q12 7 1 15"/></svg><b hidden></b><span>MELEE</span><kbd>V</kbd><i></i></div>
  <div id="fleetStatus" hidden></div>
 <div id="tag"><div id="ident"><span id="eid"></span><div><i id="eh"></i><i id="heat"></i></div></div>
@@ -515,7 +549,7 @@ body.rescue #face:before,[data-pilot="rin"] .mug{background:var(--rin) 86.4% 19.
 <p id="role"></p>
 <label id="sizeLabel">ACTIVE ENEMIES</label><div class="pick" id="sizes"></div>
 <p id="waveHint"></p>
-<label>AUTO TURRETS</label><div class="pick"><button data-choice="guns" value="2">2 · TWIN</button><button data-choice="guns" value="4">4 · QUAD</button></div>
+<label id="rigLevel65"></label>
 <div id="ammo">
 <div><label for="primary">MANUAL AMMO</label><select id="primary"></select><small id="primaryInfo"></small></div>
 <div><label for="automatic">TURRET AMMO</label><select id="automatic"></select><small id="automaticInfo"></small></div>

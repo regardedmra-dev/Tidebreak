@@ -431,7 +431,7 @@ export function makeVoyage(scene,camera,islands,p,storm,size,api){
    if(near?.id==='haven')info+='      ·      M   /   SEA CHART'
    if(near&&lost(near.id))info='G   /   RESCUE SUPPLY CONVOY'
    else if(raid){
-    if(near)info+='    ·    B  DEFEND  '+raid.seconds+' S'
+    if(near)info+='    ·    ]  DEFEND  '+raid.seconds+' S'
     else info='G   /   INTERCEPT RAID   ·   '+byId[raid.target].name.toUpperCase()+'   '+raid.seconds+' S'
     if(wingForRaid(save.fronts,raid,p))info+='   + AIR COVER'
    }

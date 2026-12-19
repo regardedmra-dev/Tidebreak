@@ -118,7 +118,7 @@ export function makeWreckage(scene){
   e.stun=Math.max(e.stun,.35)
  }
  const armor=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
- function split(e,t,hit){
+ function split(e,t,hit,onLand){
   const o=e.o,normal=new T.Vector3(1,0,0)
   let plane='vertical'
   if(hit.melee){
@@ -134,9 +134,10 @@ export function makeWreckage(scene){
   if(second)plane+='cross'
   const key=(e.kind||(e.boss?'Flagship':'Sentinel'))+plane+':'+(e.lost||0)
   if(!cache.has(key))cache.set(key,carve(e.lost?{o:e.shell}:e,normal,second))
-  for(const b of cache.get(key))eject(b,o,t,hit,normal,second)
+  const landing=onLand?{notify:onLand}:null
+  for(const b of cache.get(key))eject(b,o,t,hit,normal,second,landing)
  }
- function eject({side,other,center,live},o,t,hit,normal,second){
+ function eject({side,other,center,live},o,t,hit,normal,second,landing=null){
    const origin=center.clone().multiply(o.scale).applyQuaternion(o.quaternion).add(o.position)
    const velocity=new T.Vector3(hit.melee?side*3:0,6+Math.random()*3,side?1:-4)
     .addScaledVector(normal,side*5)
@@ -144,7 +145,7 @@ export function makeWreckage(scene){
    velocity.applyQuaternion(o.quaternion)
    if(hit.dir)velocity.addScaledVector(hit.dir,hit.melee?2:5)
    live.push(Object.assign(recycled.pop()||{},{origin,velocity,rotation:o.quaternion.clone(),scale:o.scale.clone(),born:t,
-    phase:Math.random()*6.28,land:null,duration:5,small:hit.small}))
+    phase:Math.random()*6.28,land:null,landing,duration:5,small:hit.small}))
  }
  // Use the cached fragment geometry itself as the input for a second cut.
  // One generation keeps the number of live fragments bounded.
@@ -199,6 +200,10 @@ export function makeWreckage(scene){
     const water=sea(p.x,p.z,t)
     if(a.land===null&&p.y<=water.h&&age>.2){
      a.land=t
+     if(a.landing?.notify){
+      a.landing.notify(p)
+      a.landing.notify=null
+     }
      if(p.distanceToSquared(player)<100**2)fx.pulse(p.clone().setY(water.h),2.8,0xcaffff,.35)
     }
     const flight=(a.land??t)-a.born

@@ -9,7 +9,7 @@ export function firingRange(scene,fx){
  document.body.classList.add('range48')
  panel.innerHTML='<small>Training range　/　<em id="goal"></em></small><div id="dps48"></div><span id="report48"></span><span id="aux"></span>'
  const stats=document.getElementById('report48'),dps=document.getElementById('dps48')
- const api={targets,fire:false,auto:true,total:0,hitCount:0,graze:0,received:0,step,draw,hit,reset}
+ const api={targets,unlimited:false,pattern:0,fire:false,auto:true,total:0,hitCount:0,graze:0,received:0,step,draw,hit,reset}
  for(const [i,[x,z,y,span]] of [[0,-24,3,6],[-23,-47,5,11],[18,-59,15,14],[0,-82,27,23],[37,-78,5,9]].entries()){
   const o=new T.Group(),tint=y>10?0xffbf55:0x39f9ff
   const mat=new T.MeshBasicMaterial({color:tint,side:T.DoubleSide})
@@ -32,9 +32,9 @@ export function firingRange(scene,fx){
   for(const e of targets){
    const q=e.o.position
    e.velocity.copy(q)
-   const phase=t*(.5+.08*e.i)+e.i
-   q.set(e.x+e.span*Math.sin(phase),0,e.z)
-   q.y=e.y+sea(q.x,q.z,t).h+(e.fly?3*Math.sin(t+e.i):0)
+   const phase=api.pattern===1?t*.46:t*(.5+.08*e.i)*(api.pattern===2?2.25:1)+e.i
+   q.set(e.x+(api.pattern===1?6:e.span)*Math.sin(phase),0,e.z)
+   q.y=(api.pattern===2?4+3.5*Math.sin(phase*2):0)+e.y+sea(q.x,q.z,t).h+(e.fly?3*Math.sin(t+e.i):0)
    e.velocity.sub(q).multiplyScalar(-1/dt)
    e.o.lookAt(p.x,p.y+2,p.z)
    e.mat.color.setHex(t<e.flash?0xffffff:e.tint)
@@ -55,7 +55,7 @@ export function firingRange(scene,fx){
   dps.textContent=Math.round(events.reduce((sum,e)=>sum+e.n,0)/5)+' DPS · '+Math.round(api.total)+' DAMAGE'
   stats.textContent=api.hitCount+' HITS   /   TURRET AIM '+(results.resolved?Math.round(results.hits/results.resolved*100)+'%':'—')+
     '\n'+api.graze+' GRAZES   /   '+api.received+' HITS TAKEN'
-  document.getElementById('aux').textContent='B   AUTO '+(api.auto?'ON':'OFF')+'   ·   G   RETURN FIRE '+(api.fire?'ON':'OFF')
+  document.getElementById('aux').textContent='F  AUTO '+(api.auto?'ON':'OFF')+'   ·   G   RETURN FIRE '+(api.fire?'ON':'OFF')+'  ·  N '+['PATROL','LINE','EVADE'][api.pattern]+'  ·  I '+(api.unlimited?'FREE':'RELOAD')
  }
  return api
 }

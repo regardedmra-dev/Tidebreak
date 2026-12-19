@@ -112,7 +112,7 @@ export function threatDisplay(){
 }
 
 // Waves share the same samples as the ocean shader and the buoyancy model.
-export function makeFalls(scene,fx,wreckage){
+export function makeFalls(scene,fx,wreckage,impact=()=>{}){
  const falling=[],geometry=new Map(),paint=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
  let slot=8
  function swell(q,t,size){
@@ -124,7 +124,15 @@ export function makeFalls(scene,fx,wreckage){
  function down(e,t,hit){
   const q=e.o.position
   if(!(e.fly||e.kind==='Bellwraith')||q.y<sea(q.x,q.z,t).h+5||falling.length>=32){
-   wreckage.split(e,t,hit);swell(q,t,e.large||e.boss?3.3:1.3);return
+   const heavy=!!(e.large||e.boss||e.command)
+   // Above the surface, the first fragment supplies the actual landing position.
+   if(q.y>sea(q.x,q.z,t).h+1){
+    wreckage.split(e,t,hit,point=>impact(point,heavy))
+   }else{
+    wreckage.split(e,t,hit)
+    impact(q,heavy)
+   }
+   swell(q,t,heavy?3.3:1.3);return
   }
   let mesh
   if(e.swarm){
@@ -146,6 +154,7 @@ export function makeFalls(scene,fx,wreckage){
    q.y=h+.1;scene.remove(mesh)
    const {e,hit}=a
    wreckage.split({...e,o:mesh},t,hit)
+   impact(q,!!(e.command||e.large||e.boss||origin.y-h>=18))
    swell(q,t,e.command?3.5:2.3)
    for(let j=0;j<16;j++)fx.streak(q,0xb8ffff,V(Math.cos(j)*10,13+j%7,Math.sin(j)*10),3,.24,.68,25)
    falling.splice(i,1)

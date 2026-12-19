@@ -10,6 +10,10 @@ const white=0xf7ffff
 function profile(type,color){
  return sculpture((box,gem,tower)=>{
   switch(type){
+   case 'laser':
+    box(color,0,0,0,.21,.21,29)
+    box(white,0,0,0,.145,.235,29)
+    break
    case 'gatling':
     gem(color,0,0,0,.13,.13,1.45)
     gem(white,0,0,.73,.11,.11,.95)
@@ -56,10 +60,10 @@ function profile(type,color){
  })
 }
 // Sample an angular cone once per trigger pull; nearby targets fill more of it.
-export function spreadAim(dir,speed,type,distance,random=Math.random){
+export function spreadAim(dir,speed,type,distance,random=Math.random,spread=1){
  const width=(.04+2.4/Math.max(24,distance)+Math.min(.035,speed*.0015))*
   (type==='gatling'?1.35:type==='pierce'?.82:1)
- const angle=random()*Math.PI*2,r=width*random()**2.15
+ const angle=random()*Math.PI*2,r=spread*width*random()**2.15
  const right=V().crossVectors(dir,Math.abs(dir.y)>.97?forward:up).normalize()
  const vertical=V().crossVectors(right,dir)
  return dir.addScaledVector(right,r*Math.cos(angle)).addScaledVector(vertical,r*Math.sin(angle)).normalize()
@@ -68,7 +72,7 @@ export function makeOrdnance(scene,fx,random=Math.random){
  const results={hits:0,resolved:0}
  const rounds=[],batches=new Map()
  const pose=new T.Object3D(),axis=V(),delta=V(),offset=V(),material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
- const cap=160,trailColor=new T.Color()
+ const cap=384,trailColor=new T.Color()
  const halos=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.ShaderMaterial({
   transparent:true,depthWrite:false,
   vertexShader:`varying vec3 tint;varying vec2 uv0;
@@ -93,17 +97,17 @@ export function makeOrdnance(scene,fx,random=Math.random){
   results.hits=results.resolved=0;rounds.length=0;trails.visible=halos.visible=false
   for(const m of batches.values())m.visible=false
  }
- function launch(type,origin,mark,power,altitude,onBlock){
+ function launch(type,origin,mark,power,altitude,onBlock,bay=-1,spread=1,tint=null){
   const defend=!!mark.enemy
   if(defend)type='pulse'
   const {speed,color}=turretRounds[type],velocity=defend?292:speed
   const point=intercept(origin,mark.o.position,defend?mark.v:mark.velocity,velocity)
   const count=defend?1:type==='pulse'||type==='rockets'?2:type==='scatter'?5:1
-  const factor=defend?0:({gatling:.28,pulse:.53,pierce:1.18,burst:1.33,arc:1.2,frost:1.1,breaker:1.18,scatter:.44,rockets:1.28}[type])
+  const factor=defend?0:({laser:2.45,gatling:.28,pulse:.53,pierce:1.18,burst:1.33,arc:1.2,frost:1.1,breaker:1.18,scatter:.44,rockets:1.28}[type])
   const distance=point.distanceTo(origin)
   const dir=point.sub(origin).normalize(),side=V().crossVectors(dir,up).normalize()
   const base=type==='rockets'?dir.clone():null
-  if(!defend)spreadAim(dir,mark.velocity?.length()||0,type,distance,random)
+  if(!defend)spreadAim(dir,mark.velocity?.length()||0,type,distance,random,type==='laser'?spread*.67:spread)
   const bias=base?dir.clone().sub(base).multiplyScalar(distance*.78):null
   for(let i=0;i<count&&rounds.length<cap;i++){
    const j=i-(count-1)*.5
@@ -113,7 +117,7 @@ export function makeOrdnance(scene,fx,random=Math.random){
    if(type==='rockets')v.addScaledVector(side,j*1.48).addScaledVector(up,.78)
    if(type==='pulse')v.addScaledVector(side,j*.012)
    v.setLength(velocity)
-   rounds.push({type,q,v,mark,bias,altitude,defend,onBlock,age:0,damage:power*factor,
+   rounds.push({type,q,v,mark,start:type==='laser'?origin.clone():null,bias,bay,tint,altitude,defend,onBlock,age:0,damage:power*factor,
     smoke:type==='rockets'?[q.clone()]:null,nextPuff:.024,
     passed:type==='pierce'?new Set():null})
   }
@@ -154,9 +158,10 @@ export function makeOrdnance(scene,fx,random=Math.random){
      if(!touches(e.o.position,(e.reach||2.6)+(guided?.75:.18)))continue
      const dir=v.clone().normalize()
      const point=q.clone().addScaledVector(delta,.5)
-     const ammo=guided?'burst':type==='scatter'||type==='gatling'||passed?'pulse':type
+     const ammo=guided?'burst':type==='laser'||type==='scatter'||type==='gatling'||passed?'pulse':type
+     if(type==='laser')fx.link?.(a.start,point,a.tint?parseInt(a.tint.slice(1),16):turretRounds[type].color)
      a.hit=true
-     hit(e,a.damage,a.altitude,true,dir,point,ammo)
+     hit(e,a.damage,a.altitude,true,dir,point,ammo,a.bay)
      // A mission transition during impact may have cleared this projectile list.
      if(!rounds.length)return
      const tint=turretRounds[type].color
@@ -180,8 +185,8 @@ export function makeOrdnance(scene,fx,random=Math.random){
  function draw(){
   for(const m of batches.values())m.count=0
   trails.count=halos.count=0
-  for(const {type,q,v,age,smoke} of rounds){
-   const color=turretRounds[type].color
+  for(const {type,q,v,age,smoke,tint} of rounds){
+   const color=tint?parseInt(tint.slice(1),16):turretRounds[type].color
    if(!batches.has(type)){
     const m=new T.InstancedMesh(profile(type,color),material,cap)
     m.count=0;m.frustumCulled=false;scene.add(m);batches.set(type,m)

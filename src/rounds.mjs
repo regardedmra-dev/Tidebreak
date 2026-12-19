@@ -33,6 +33,7 @@ export function links(type,primary,foes,dir){
 
 // Turret-only ammunition is kept separate from the manual cannon loadout.
 export const turretRounds={
+ laser:{name:'Lance laser',color:0x52ffe5,speed:970,delay:2.2,info:'Concentrated laser · long precision bursts'},
  gatling:{name:'Gatling',color:0xffe875,speed:232,delay:.28,info:'Rotary cannon · fast yellow tracers with wider spread'},
  pulse:{...rounds.pulse,speed:184,delay:1,info:'Twin cyan pulses · rapid paired hits'},
  pierce:{...rounds.pierce,speed:250,delay:1.15,info:'Green flechette · passes through up to four enemies'},
@@ -45,5 +46,5 @@ export const turretRounds={
 }
 
 export function loadMounts(types,base){
- return Array.from({length:4},(_,i)=>Object.hasOwn(turretRounds,types?.[i])?types[i]:base)
+ return Array.from({length:10},(_,i)=>Object.hasOwn(turretRounds,types?.[i])?types[i]:base)
 }

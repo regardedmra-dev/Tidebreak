@@ -1,5 +1,6 @@
 // Side profiles and paths mirror the turret projectiles in ordnance.js.
 const shots={
+ laser:'<path stroke-width="5" d="M5 25H105"/><path stroke="white" d="M5 25H105"/><circle cx="94" cy="25" r="12"/>',
  gatling:Array.from({length:5},(_,j)=>'<path d="M'+(10+j%3*12)+' '+(9+j*8)+'h48" stroke-dasharray="7 4"/><path stroke-width="3" d="M'+(62+j%3*12)+' '+(9+j*8)+'h12"/>').join(''),
  pulse:'<path d="M7 16H56M16 34H65"/><path fill="currentColor" d="M49 16L72 12L93 16L72 20ZM58 34L81 30L102 34L81 38Z"/>',
  pierce:'<path d="M3 25H99M21 20H54M27 30H57"/><path fill="currentColor" d="M39 25L55 19L108 25L55 31Z"/>',

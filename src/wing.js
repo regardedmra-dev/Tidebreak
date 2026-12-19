@@ -46,7 +46,7 @@ export function partner(scene,other,fx,damage,message,shoot){
     const e=assistTarget(mode,foes,p,lock,ship)
     if(e&&pos.distanceToSquared(e.o.position)<260**2){
      aim=e.o.position;shots++;fireAt=t+(mode===3?.17:mode===2?.23:.31)
-     for(const side of [-1,1])shoot(gear.socket(side),e,mode===3?4:3,colors[mode-1])
+     for(const side of [-1,1])shoot(gear.socket(side),e,mode===3?4:3,colors[mode-1],side)
     }else fireAt=t+.09
    }
    if(aim){

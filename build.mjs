@@ -9,7 +9,7 @@ const files=['Beyond_the_Morning_Tide','A_Waltz_for_the_Tide','Salt_and_Steel',
  'jonathanslattermusic-sea-gently-lapping-waves-far-away-seagulls-486892',
  'kokoreli777-sea-waves-169411','Beneath_the_Silver_Tide','Salt_and_Timber','Saltwater_Promenade','The_Glass_Expressway']
 if(files.length!==titles.length)throw Error('Audio catalogue mismatch')
-const clips='alarm back burst clang dash effort engine fire flak heavy lock parry radio rain shell shot sonar spray strike swing thunder'.split(' ')
+const clips='alarm back burst clang dash effort engine fire flak heavy lock parry radio rain shell shot sonar spray strike swing thunder oilSurge oilDraw splashLight1 splashLight2 splashLight3 splashLight4 splashHeavy1 splashHeavy2 splashHeavy3 splashHeavy4'.split(' ')
 const score=[...files,...clips].map((name,i)=>{
  const src='audio/'+name+'.mp3'
  if(!readFileSync('docs/'+src).length)throw Error('Missing '+src)
