@@ -146,7 +146,7 @@ export function expedition(index,scene,p,getFoes,getShots,fx,message,drill,rin,k
  surface.position.copy(origin);cave.position.copy(origin)
  sheltered.value=1;scene.add(surface,cave);cave.visible=false
  const weather={rain:0,dusk:[.27,0,.8,.3,.1,.65,1][index],deep:false}
- const api={index,weather,dispose,bossName:m.boss,pattern:m.moves,
+ const api={rescue:!drill&&m.feature==="rescue",index,weather,dispose,bossName:m.boss,pattern:m.moves,
   get waypoint(){return tasks[stage]?.pos||boss.o.position},
   get percent(){return Math.ceil(100*Math.max(0,boss.h)/boss.max)},
   step,steer,draw,floor,use,reset,win,get deep(){return weather.deep},get current(){return tasks[stage]}}

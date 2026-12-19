@@ -7,12 +7,13 @@ const encode=file=>readFileSync(file).toString('base64')
 const files=['Beyond_the_Morning_Tide','A_Waltz_for_the_Tide','Salt_and_Steel',
  'Iron_Wake_Blue_Waters','Steel_Beneath_the_Tide','Iron_Hull_at_Midnight',
  'jonathanslattermusic-sea-gently-lapping-waves-far-away-seagulls-486892',
- 'kokoreli777-sea-waves-169411']
+ 'kokoreli777-sea-waves-169411','Beneath_the_Silver_Tide','Salt_and_Timber','Saltwater_Promenade','The_Glass_Expressway']
 if(files.length!==titles.length)throw Error('Audio catalogue mismatch')
-const score=files.map((name,i)=>{
+const clips='alarm back burst clang dash effort engine fire flak heavy lock parry radio rain shell shot sonar spray strike swing thunder'.split(' ')
+const score=[...files,...clips].map((name,i)=>{
  const src='audio/'+name+'.mp3'
  if(!readFileSync('docs/'+src).length)throw Error('Missing '+src)
- return '<script type="audio/mpeg" id="mp3-'+i+'" data-track="'+src+'"></script>'
+ return '<script type="audio/mpeg" id="'+(i<files.length?'mp3-'+i:'fx-'+name)+'" data-track="'+src+'"></script>'
 }).join('')
 const {outputFiles}=await build({entryPoints:['src/src.js'],write:false,minify:true,bundle:true,
  loader:{'.bin':'binary','.png':'dataurl','.webp':'dataurl'}})

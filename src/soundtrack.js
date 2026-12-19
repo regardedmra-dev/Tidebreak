@@ -1,7 +1,7 @@
-import {director,titles,trim} from './score.mjs'
+import {director,titles,trim,music} from './score.mjs'
 const $=id=>document.getElementById(id)
 export function soundtrack(prefs,context,save){
- const decide=director(),voices=[],labels={music:'Music',ocean:'Ocean',effects:'Effects'}
+ const decide=director(),voices=[],labels={music:'Music',ocean:'Ocean',effects:'Effects',voice:'Voice'}
  let ctx,bus,filter,override=-1,scene=decide({title:true}),quiet=false,last=-1,unlocked=false
  function create(i){
   // Only materialize the compressed bytes of recordings we actually play.
@@ -16,7 +16,7 @@ export function soundtrack(prefs,context,save){
   const gain=ctx.createGain()
   gain.gain.value=0
   ctx.createMediaElementSource(media).connect(gain)
-  gain.connect(i<6?bus:filter)
+  gain.connect(music(i)?bus:filter)
   return {media,gain,goal:0}
  }
  function set(param,value,tau){
@@ -27,10 +27,10 @@ export function soundtrack(prefs,context,save){
   const preview=override>=0,chosen=preview?override:scene.cue
   const live=prefs.sound&&!document.hidden
   set(filter.frequency,!preview&&scene.deep?470:19500,.24)
-  for(let i=0;i<8;i++){
-   const level=(i<6?prefs.music:prefs.ocean)/100
-   const mix=preview||i<6?Number(i===chosen):i===6?scene.shore:scene.sea
-   const factor=preview?1:quiet?.40:i<6?scene.deep?.68:scene.combat?.84:1:scene.combat?.55:1
+  for(let i=0;i<titles.length;i++){
+   const level=(music(i)?prefs.music:prefs.ocean)/100
+   const mix=preview||music(i)?Number(i===chosen):i===6?scene.shore:scene.sea
+   const factor=preview?1:quiet?.40:music(i)?scene.deep?.68:scene.combat?.84:1:scene.combat?.55:1
    const goal=live?mix*level*trim[i]*factor:0
    if(!voices[i]&&goal<.0001)continue
    const v=voices[i]??=create(i)
@@ -79,7 +79,7 @@ export function soundtrack(prefs,context,save){
   list.onchange=()=>{override=Number(list.value);unlock();update()}
   update()
  }
- return {settings,menu(page,started){
+ return {settings,duck(active){if(bus)set(bus.gain,active?.36:1,active?.055:.35)},menu(page,started){
   quiet=!!page&&started
   if(page!=='prefs')override=-1
   update()

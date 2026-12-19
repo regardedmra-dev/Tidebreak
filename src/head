@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Skate across the ocean, switch from guns to blades and hunt sea bosses in Tidebreak, a 3D browser game for keyboard and mouse."><title>TIDEBREAK　•　Open World V53</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Skate across the ocean, switch from guns to blades and hunt sea bosses in Tidebreak, a 3D browser game for keyboard and mouse."><title>TIDEBREAK　•　Open World V60</title>
 <link rel="icon" href="data:,">
 <style>
 /*FONTS*/
@@ -129,6 +129,8 @@ body.rescue #face:before,[data-pilot="rin"] .mug{background:var(--rin) 86.4% 19.
 #squad b{padding:.37rem .65rem;font:700 .94rem Orbitron;letter-spacing:.09em;display:flex;justify-content:space-between;align-items:center}
 #squad [aria-pressed="true"] b:after{content:"✓";font:bold 1.1rem Arial;line-height:.8}
 #studioPlay{position:absolute;right:4%;top:4.6%;padding:.75rem 1.5rem;background:var(--gold);font:700 1.24rem Rajdhani;text-transform:uppercase;letter-spacing:.12em;clip-path:polygon(.7rem 0,100% 0,calc(100% - .7rem) 100%,0 100%);color:var(--ink)}
+#wear55{position:absolute;top:14%;right:4%;background:#092444df;color:#91ffed;border-left:3px solid currentColor;padding:.5rem .9rem;font:700 1.06rem Rajdhani;text-transform:uppercase}
+#wear55:hover{color:white}
 #studioPlay:hover{background:white}
 #studioPlay:after{content:"❯❯";margin-left:1.5rem;font-size:.7em}
 @media(max-aspect-ratio:1/1){
@@ -432,7 +434,7 @@ body.rescue #face:before,[data-pilot="rin"] .mug{background:var(--rin) 86.4% 19.
 <symbol id="gear" viewBox="0 0 32 32"><path d="M4 9h24M4 16h24M4 23h24" stroke="currentColor" stroke-width="2.5"/><path d="M8 5h4v8H8zm12 7h4v8h-4zM10 19h4v8h-4z"/></symbol>
 </defs></svg>
 <svg id="wind" viewBox="-50 -50 100 100" preserveAspectRatio="none" style="width:100%;height:100%;position:absolute;opacity:0;pointer-events:none"></svg>
-<div id="perf52" hidden></div><div id="finish52" hidden>FINISH</div><div id="splash" class="screen">
+<div id="perf52" hidden>Sampling frames…</div><div id="finish52" hidden>FINISH</div><div id="splash" class="screen">
 <div id="dust"></div>
 <div id="badge"><svg><use href="#wing"/></svg><span id="fleet">Pelagic Division</span></div>
 <div class="tools">
@@ -448,7 +450,7 @@ body.rescue #face:before,[data-pilot="rin"] .mug{background:var(--rin) 86.4% 19.
 <text x="0" y="94" textLength="610" lengthAdjust="spacingAndGlyphs" fill="url(#silver)" style="font:900 85px Orbitron;letter-spacing:-1.8px">TIDEBREAK</text>
 <path d="M0 101h122l-9 5H-26zm495 0h110l21 5H487z" fill="#fff"/>
 </g></svg><div id="subtitle">WAVE RIDER</div></div>
-<div id="start"><button id="voyage" data-page="sortie"><svg><use href="#wing"/></svg>Open World<strong>V53</strong></button>
+<div id="start"><button id="voyage" data-page="sortie"><svg><use href="#wing"/></svg>Open World<strong>V60</strong></button>
 <button id="seven49" data-page="missions49"><svg><use href="#launch"/></svg>Seven Tides　 /　 07</button>
 <button id="assault" data-page="sortie"><svg><use href="#wing"/></svg>Fleet Assault<strong>03</strong></button>
 <button id="play"><svg><use href="#launch"/></svg>Azure Reach</button>
@@ -463,7 +465,7 @@ body.rescue #face:before,[data-pilot="rin"] .mug{background:var(--rin) 86.4% 19.
 </div>
 <div class="screen" id="port" hidden>
 <button id="leave"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M10 4l-8 8 8 8M2 12h21"/></svg>Title</button>
-<button id="studioPlay">Deploy</button>
+<button id="wear55">Hull preview · 100%</button><button id="studioPlay">Deploy</button>
 <div id="portcopy"><small id="serial"></small><h2 id="pilotname"></h2><p><svg><use href="#wing"/></svg><span id="division"></span></p>
 <div id="squad" role="group" aria-label="Select active pilot">
 <button data-pilot="rin"><span class="mug"></span><b>RIN</b></button>

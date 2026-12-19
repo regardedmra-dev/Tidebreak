@@ -23,15 +23,15 @@ export function offlineDownload(link){
   const label=link.lastChild,original=label.textContent
   try{
    const source=await (await fetchFile('./index.html')).text()
-   const parts=[]
+   const parts=[],total=document.querySelectorAll('script[data-track]').length
    let start=0,count=0
    for(const match of source.matchAll(/ data-track="(audio\/[\w-]+\.mp3)"><\/script>/g)){
-    label.textContent='Preparing audio '+(++count)+' / 8'
+    label.textContent='Preparing audio '+(++count)+' / '+total
     const blob=await (await fetchFile(match[1])).blob()
     parts.push(source.slice(start,match.index),'>',await base64(blob),'</script>')
     start=match.index+match[0].length
    }
-   if(count!==8)throw Error('Incomplete soundtrack')
+   if(!total||count!==total)throw Error('Incomplete soundtrack')
    parts.push(source.slice(start))
    const a=document.createElement('a')
    a.href=URL.createObjectURL(new Blob(parts,{type:'text/html'}))

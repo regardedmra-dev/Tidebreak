@@ -167,14 +167,25 @@ export function fleetRenderer(scene,size){
   for(const z of [-2,0,2])box(0xffd163,0,3.12,z,.32,.16,1.2)
  }),new T.MeshBasicMaterial({vertexColors:true}),16)
  decks.frustumCulled=false;scene.add(decks)
- const seal=new T.Object3D()
+ const seal=new T.Object3D(),frustum=new T.Frustum(),bounds=new T.Sphere()
+ const groups=[...armor,...Object.values(distant),halos,decks,...Object.values(batches)]
+ function upload(attribute,n){
+  attribute.clearUpdateRanges()
+  attribute.addUpdateRange(0,n*attribute.itemSize)
+  attribute.needsUpdate=true
+ }
  return (foes,t,camera)=>{
+  camera.updateMatrixWorld()
+  frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
   decks.count=halos.count=0
   for(const b of Object.values(distant))b.count=0
   for(const b of armor)b.count=0
   for(const b of Object.values(batches))b.count=0
   for(const e of foes)if(e.swarm&&!e.lost&&!e.cloaked){
    const q=e.o.position,d2=q.distanceToSquared(camera.position)
+   bounds.center.copy(q)
+   bounds.radius=18+Math.sqrt(d2)*.05
+   if(!e.large&&!e.command&&!frustum.intersectsSphere(bounds))continue
    const near=d2<285**2||e.large||e.command||e.kind==='Bloom'
    const b=(near?batches:distant)[e.kind]
    e.o.updateMatrix()
@@ -201,8 +212,10 @@ export function fleetRenderer(scene,size){
     if(i<2?e.plates[i]:!e.plates[0]&&!e.plates[1])part.setMatrixAt(part.count++,matrix)
    })
   }
-  for(const part of [...armor,...Object.values(distant),halos,decks])if(part.count)part.instanceMatrix.needsUpdate=true
-  for(const b of Object.values(batches))b.instanceMatrix.needsUpdate=b.geometry.attributes.impact.needsUpdate=true
+  for(const part of groups)if(part.count){
+   upload(part.instanceMatrix,part.count)
+   if(part.geometry.attributes.impact)upload(part.geometry.attributes.impact,part.count)
+  }
  }
 }
 

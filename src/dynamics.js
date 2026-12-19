@@ -42,9 +42,11 @@ export function makeDynamics(uniforms){
      const s=init?flow:prevFlow+(flow-prevFlow)*u
      const d=init?turn:prevTurn+(turn-prevTurn)*u
      const burst=init?dash:prevDash+(dash-prevDash)*u
-     const thrust=.57*s+.245*burst+.07*lift
+     // Let loose ends overshoot briefly during acceleration and braking.
+     const acceleration=init?0:max(-1,min(1,(flow-prevFlow)/max(.001,dt)*.16))
+     const thrust=.57*s+.245*burst+.07*lift+.067*acceleration
      const wind=.31*d+.14*yaw
-     const gust=sin(t*2.12)+.36*sin(3.69*t)
+     const gust=(sin(t*2.12)+.36*sin(3.69*t))*(1+.3*abs(d)+.16*s)
      for(const {list,phase:q,ribbon} of chains){
        let x=list[0].x,y=list[0].y,z=list[0].z
        const bias=sin(q*1.24)
@@ -84,9 +86,9 @@ export function makeDynamics(uniforms){
      // Drape along the lining, independently weighted from waist to hem.
      for(let j=1;j<coats.length;j++){
        const w=j/6,p=coats[j],v=coatVel[j],f=24-w*12
-       let dx=w*(-.25*d-.17*yaw+.062*sin(t*2.93-w*4))
+       let dx=w*(-.25*d-.17*yaw+.062*sin(t*2.93-w*4)+.04*w*gust)
        let dy=w*(.23*s+.179*burst+.098*brake+.044*sin(t*3.15-4.36*w))
-       let dz=w*(.342*s+.126*burst+.047*cos(t*3.65-4.8*w))
+       let dz=w*(.342*s+.064*acceleration+.126*burst+.047*cos(t*3.65-4.8*w))
        if(init){p.set(dx,dy,dz);v.set(0,0,0)}
        else{
          v.x+=h*(f*f*(dx-p.x)-1.63*f*v.x)

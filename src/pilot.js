@@ -1,3 +1,6 @@
+import {neckBinding,shoulderBinding,pelvisBinding,hipShader,fittedRows} from './fit'
+import {tailoring,seams} from './uniform'
+import {strapPoint,foundation,thigh,sleeve,shapeBody,sealRings,sections,insert} from './anatomy'
 import {fitHeadgear} from './elevation'
 import {lashes} from './lashes'
 import {paintFaceMap,paintPlanes,keyDirection} from './anime-light'
@@ -8,15 +11,18 @@ import * as T from 'three'
 // Kai – sculpted profiles in local metres. Batch all clothing in each moving joint.
 export function makePilot(parent) {
  const vec=(...v)=>new T.Vector3(...v),{sin,cos,PI}=Math
- const uniforms={motion:{value:new T.Vector4()},dash:{value:0},gesture:{value:new T.Vector3()}}
+ const cutwork=tailoring(),panel=id=>cutwork.panel(pos.length,id)
+ const uniforms={wear:{value:0},motion:{value:new T.Vector4()},dash:{value:0},gesture:{value:new T.Vector3()}}
  const clothMotion=makeDynamics(uniforms)
  const material=new T.ShaderMaterial({uniforms,vertexShader:`
+ uniform float wear; attribute float sectionId; varying vec4 garment;
  attribute vec3 paint;
  attribute vec3 cloth;
  uniform vec4 motion;
  uniform float dash; uniform vec3 gesture;
  uniform vec3 drape[7];
  ${bendShader}
+ ${hipShader}
  varying vec3 N,V,L,C; varying vec2 hair;
  void main(){
    vec3 p=position,flowNormal=normal;
@@ -25,7 +31,7 @@ export function makePilot(parent) {
    float speed=motion.y;
    float turn=motion.z;
    float phase=cloth.y;
-   if(cloth.z==8.){
+   if(cloth.z==8.&&sectionId<4.5){
       float front=1.-smoothstep(-.116,.114,p.z);
       float nearLeg=smoothstep(-.28,.138,p.x);
       float liftHem=(.341*speed+.498*dash+.167*motion.w)*(.603+.397*nearLeg);
@@ -52,36 +58,47 @@ export function makePilot(parent) {
       }
       p+=offset+vec3(.48*ripple,ripple,.69*ripple)*w;
       flowNormal=normalize(normal+vec3(offset.x,offset.z,-offset.y)*.45);
+   }else if(cloth.z==6.){
+      joinNeck(p,flowNormal);
+   }else if(cloth.z==9.){
+      guardPlate(p,flowNormal,phase);
    }else if(cloth.z==5.){
-      float angle=w*(.095+(.167-.107*phase)*speed+(.445-.382*phase)*dash+.12*motion.w+.075*sin(1.75*t+phase)+.16*gesture.x+.1*gesture.y+(.27+.14*phase)*gesture.z);
-      vec2 elbow=p.yz-vec2(2.297,-.005);
-      flowNormal.yz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*flowNormal.yz;
-      p.yz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*elbow+vec2(2.297,-.005);
+      float angle=(.095+(.167-.107*phase)*speed+(.445-.382*phase)*dash+.12*motion.w+.075*sin(1.75*t+phase)+.16*gesture.x+.1*gesture.y+(.27+.14*phase)*gesture.z);
+      if(sectionId==4.||sectionId==7.)joinArm(p,flowNormal,phase);
+      hinge(p,flowNormal,vec2(2.297,.028),.302,angle);
    }else if(cloth.z==4.){
-      float bend=-(.075+(.254+.146*phase)*speed+(.314+.105*phase)*motion.w+(.321+.278*phase)*dash+.08*gesture.z*(phase+1.))*w;
-      vec2 knee=p.yz-vec2(1.,0.);
-      flowNormal.yz=mat2(cos(bend),sin(bend),-sin(bend),cos(bend))*flowNormal.yz;
-      p.yz=mat2(cos(bend),sin(bend),-sin(bend),cos(bend))*knee+vec2(1.,0.);
+      joinHip(p,flowNormal,phase);
+      float bend=-(.075+(.254+.146*phase)*speed+(.314+.105*phase)*motion.w+(.321+.278*phase)*dash+.08*gesture.z*(phase+1.));
+      hinge(p,flowNormal,vec2(1.084,-.025),.36,bend);
    }
    #ifdef EDGE
-    if(cloth.z==6.)p-=normal*.002;else p+=flowNormal*(cloth.z==1.? .0027:.0033);
+    if(cloth.z==6.)p-=flowNormal*.002;else p+=flowNormal*(cloth.z==1.? .0027:.0033);
    #endif
    N=normalize(normalMatrix*flowNormal);
    L=mat3(viewMatrix)*vec3(-.45,.75,-.5);
    vec4 mv=modelViewMatrix*vec4(p,1.);
    V=-mv.xyz; C=paint;hair=vec2(cloth.z==1.?1.:0.,position.y+.034*sin(18.*position.x+phase*.75));
-   gl_Position=projectionMatrix*mv;
+   garment=vec4(position,sectionId);
+   // Whole panels share an ID. Clip hidden panels before rasterization.
+   if(sectionId>4.5&&(wear<.5||(sectionId==7.||sectionId==9.)&&wear<2.5)||
+      sectionId>.5&&sectionId<4.5&&(wear>2.5||wear>1.5&&sectionId>1.5&&sectionId<3.5)){
+     gl_Position=vec4(2.,2.,2.,1.);
+     return;
+   }
+ gl_Position=projectionMatrix*mv;
  }`,fragmentShader:`
+ ${seams.replaceAll("RESCUE","false").replaceAll("ACCENT","vec3(.96,.24,.27)")}
  varying vec3 N,V,L,C; varying vec2 hair;
  void main(){
+ vec3 tint=C; tailor(tint);
  #ifdef EDGE
   gl_FragColor=vec4(.062,.069,.171,1.);
  #else
    vec3 n=normalize(N),v=normalize(V);
    float f=clamp(dot(n,v),0.,1.);
    float light=dot(n,L);
-   vec3 base=mix(C*vec3(.67,.71,.84)+vec3(.017,.018,.05),C,smoothstep(-.58,-.515,light));
-   base=mix(base,C*vec3(1.055,1.046,1.018)+.025,smoothstep(.26,.35,light));
+   vec3 base=mix(tint*vec3(.67,.71,.84)+vec3(.017,.018,.05),tint,smoothstep(-.58,-.515,light));
+   base=mix(base,tint*vec3(1.055,1.046,1.018)+.025,smoothstep(.26,.35,light));
    float rim=smoothstep(.71,.78,1.-f)*smoothstep(.05,.65,light);
    if(hair.x>.5){
       float shadow=smoothstep(.14,.20,light+.58);
@@ -100,7 +117,38 @@ export function makePilot(parent) {
    }
    base+=rim*vec3(.43,.39,.29);
    base+=vec3(.13,.22,.31)*smoothstep(.79,.82,1.-f)*(1.-smoothstep(-.85,-.15,light));
-   if(C.r>.922 && C.b>.57 && C.b<.82 && C.g<.88 && C.g>.677){ base=C*mix(vec3(.948,.865,.849),vec3(1.,1.,1.),smoothstep(-.65,.13,light)); } if(C.r>1.1 || C.g>1.1)base=C;
+   if(garment.w<4.5&&C.r>.922 && C.b>.57 && C.b<.82 && C.g<.88 && C.g>.677){ base=C*mix(vec3(.948,.865,.849),vec3(1.,1.,1.),smoothstep(-.65,.13,light)); } if(C.r>1.1 || C.g>1.1)base=C;
+   bool clothSkin=garment.w<.5&&C.r>.975&&C.g>.794&&C.g<.89&&C.b>.67&&C.b<.82;
+   if((garment.w>=4.5||clothSkin)&&tint.r>.91&&tint.r>tint.g+.07&&tint.b>.6){
+      float key=smoothstep(-.74,.49,light);
+      base=tint*mix(vec3(.86,.695,.674),vec3(1.018,1.,.998),key);
+      base+=vec3(.036,.019,.016)*rim;
+      if(garment.w==5.&&garment.z<0.){
+        vec2 uv=vec2(abs(garment.x),garment.y);
+        float center=1.-smoothstep(.0,.018,uv.x);
+        float soft=exp(-pow(abs(uv.y-2.302)/.138,2.));
+        vec2 d=(uv-vec2(0.,2.244))/vec2(.008,.014);
+        float hollow=exp(-dot(d,d));
+        float oblique=exp(-pow(abs(uv.x-.122+.16*(uv.y-2.27))/.019,2.));
+        base*=1.-vec3(.32,.55,.59)*(.68*hollow+soft*(.079*center+.096*oblique));
+      }
+   }
+   // The same broad highlight runs across the fabric and its piping.
+   if(garment.w==1.||garment.w==5.){
+    vec3 local=garment.xyz;
+    float front=1.-smoothstep(-.14,-.025,local.z);
+    float top=front*exp(-pow(abs(local.y-2.58)/.095,2.));
+    float fold=exp(-pow(abs(local.y-2.486-.095*abs(local.x))/.022,2.));
+    float glint=smoothstep(.915,.994,dot(n,normalize(L+1.2*v)));
+    base*=1.-front*.108*fold;
+    base+=top*glint*vec3(.096,.082,.075);
+    if(garment.w==5.&&local.y<2.46&&local.y>2.096)
+     base*=1.-.092*exp(-pow(abs(local.y-2.447)/.031,2.));
+   }
+   if((garment.w==5.||garment.w==6.||garment.w==8.)&&tint.b>tint.r+.067){
+    float sheen=dot(n,normalize(L+v));
+    base+=vec3(.041,.059,.094)*smoothstep(.71,.98,sheen);
+   }
    gl_FragColor=vec4(clamp(base,0.,1.),1.);
  #endif
  gl_FragColor.rgb=pow(gl_FragColor.rgb,vec3(2.2));
@@ -112,6 +160,7 @@ export function makePilot(parent) {
   silver=0xeff6ff,blue=0x9bb8ee,deep=0x647cc5
  const paint=c=>c===ice?[.2,1.13,1.1]:[(c>>16)/255,((c>>8)&255)/255,(c&255)/255]
  const group=(par,x=0,y=0,z=0)=>{let o=new T.Group();par.add(o);o.position.set(x,y,z);return o}
+ const joins=[]
  let pos=[],indices=[],colors=[],cloths=[]
  function surface(n,m,fn,col,flip=false){
   let off=pos.length/3
@@ -127,16 +176,7 @@ export function makePilot(parent) {
   }
  }
  function commit(par,outline=true){
-  if(par===upper){
-    for(let n=0;n<pos.length;n+=3){
-      const y=pos[n+1],x=pos[n],z=pos[n+2]
-      let curve=Math.exp(-(((y-2.319)/.162)**2))
-      let bust=Math.exp(-(((y-2.611)/.139)**2))*T.MathUtils.smoothstep(-z,.03,.18)
-      let hip=T.MathUtils.smoothstep(y,1.772,1.972)*(1-T.MathUtils.smoothstep(y,1.98,2.27))
-      pos[n]=x*(1-.066*curve+.025*hip)
-      pos[n+2]=z*(1+.116*bust-.036*curve)
-    }
-  }
+  if(par===upper)shapeBody(pos,'trunk',false)
   if(par===upper){
     for(let n=0;n<pos.length;n+=3){
       if(pos[n+1]<2.16 && pos[n+2]<.09 && (cloths[n+2]===3||cloths[n+2]===0)){
@@ -146,12 +186,19 @@ export function makePilot(parent) {
   }
   let g=new T.BufferGeometry()
   for(let [k,a] of [['position',pos],['paint',colors],['cloth',cloths]])g.setAttribute(k,new T.Float32BufferAttribute(a,3))
+  g.setAttribute('sectionId',new T.BufferAttribute(cutwork.finish(pos.length/3),1))
   g.setIndex(indices);g.computeVertexNormals()
+  sealRings(g.attributes.normal,joins)
   par.add(new T.Mesh(g,material));if(outline)par.add(new T.Mesh(g,ink))
   pos=[];indices=[];colors=[];cloths=[]
  }
  // [height, half-width, half-depth, z, x]
  function loft(rows,col,n=18,style=p=>p){
+  const start=pos.length/3
+  for(let j=0;j<rows.length;j++){
+   const first=start+j*(n+1)
+   joins.push([first,first+n])
+  }
   surface(n,rows.length-1,(u,v,i,j)=>{
    let [y,w,d=w,z=0,x=0]=rows[j],a=u*2*PI
    return style([x+w*sin(a),y,z+d*cos(a)],a,j,i)
@@ -186,64 +233,10 @@ export function makePilot(parent) {
  // so each applique follows the same curve and flutter as its panel.
  parent.scale.set(.921,1,.948)
  const boots=[],arms=[]
- neck.scale.set(.885,.866,.90)
+ neck.scale.set(.948,.941,.961)
  neck.position.y+=.042
- // The source has no joints. Attach the re-centred sections to the existing
- // torso, hip and shoulder pivots, then bind to the elbow and knee shaders.
- const fittedBody=(()=>{
-    const blocks=[],bytes=require('./body7.bin')
-    let offset=0
-    for(let part=0;part<10;part++){
-       const [nv,ni]=new Uint32Array(bytes.buffer,offset,2);offset+=8
-       const xyz=new Float32Array(bytes.buffer,offset,3*nv);offset+=12*nv
-       const faces=new Uint16Array(bytes.buffer,offset,ni);offset+=2*(ni+(ni%2))
-       blocks.push({xyz,faces})
-    }
-    return (part,side=1)=>{
-       const {xyz,faces}=blocks[part],base=pos.length/3
-       for(let j=0;j<xyz.length;j+=3){
-         const x=xyz[j]*side*(part>=8?.61:1),y=xyz[j+1],z=xyz[j+2]*(part>=8?.84:1)
-         const neckBlend=!part ? T.MathUtils.smoothstep(y,2.861,2.957) : 0
-         const join=neckBlend*T.MathUtils.smoothstep(-z,-.012,.069)
-         let px=x*(1-.165*neckBlend),py=y+join*.047,pz=z-.017*neckBlend
-         if(part===3){
-           let f=T.MathUtils.smoothstep(1.83-y,0,.18)
-           px*=1-.122*f
-           pz=-.088+(z+.088)*(1-.374*f)
-           py+=.012*f
-         }
-         pos.push(px,py,pz);cloths.push(0,0,neckBlend?6:0)
-         let c=nav
-         if(!part && y>2.855)c=0xffddca
-         if(part===1||part===5)c=0x29345a
-         if(part===3||part===7)c=y<1.716?0x151c38:0x212d53
-         let color=paint(c)
-         if(!part && y>2.855){
-           let occlusion=T.MathUtils.smoothstep(y,2.918,3.058)
-           color=color.map((v,ch)=>v*(1-occlusion*[.069,.204,.195][ch]))
-         }
-         colors.push(...color)
-       }
-       for(let j=0;j<faces.length;j+=3){
-         if(part===0&&Math.min(...[0,1,2].map(k=>xyz[faces[j+k]*3+1]))>2.862)continue
-         indices.push(base+faces[j],base+faces[j+(side<0?2:1)],base+faces[j+(side<0?1:2)])
-       }
-       if(part===0){
-          const mesh=require('./rev11/throat.bin')
-          const [nv,nt]=new Uint32Array(mesh.buffer,mesh.byteOffset,2)
-          const points=new Float32Array(mesh.buffer,mesh.byteOffset+8,3*nv)
-          const tris=new Uint16Array(mesh.buffer,mesh.byteOffset+8+12*nv,3*nt)
-          const start=pos.length/3
-          for(let k=0;k<points.length;k+=3){
-            const x=points[k],y=points[k+1],z=points[k+2]
-            const shade=T.MathUtils.smoothstep(y+.09*z,2.93,2.984)
-            pos.push(x,y,z);cloths.push(0,0,6)
-            colors.push(...paint(skin).map((c,j)=>c*(1-shade*[.055,.174,.173][j])))
-          }
-          for(const i of tris)indices.push(i+start)
-       }
-    }
- })()
+ const fittedBody=(part,side=1)=>insert(part,side,pos,indices,colors,cloths,paint,skin)
+
  {
  // Low-relief four-point pins. Their central crystals are flush to
  // prevent the expanded ink pass from obscuring their highlights.
@@ -295,22 +288,25 @@ export function makePilot(parent) {
  // Elliptic waist and chest. The overlapping rows share a silhouette, while
  // the underarm seams, crimson piping and front darts have independent normals.
  // Jacket stations measured from the glTF torso plus seam and shoulder allowances.
- const shape=[[2.075, 0.2879, 0.1991, 0, 0.696], [2.185, 0.2605, 0.1711, 0, 0.68], [2.254, 0.2375, 0.1545, 0, 0.673], [2.343, 0.2169, 0.1415, 0, 0.651], [2.443, 0.2117, 0.1531, -0.007, 0.657], [2.517, 0.247, 0.1754, -0.013, 0.67], [2.605, 0.2852, 0.2001, -0.025, 0.71], [2.687, 0.2936, 0.1894, -0.019, 0.729], [2.751, 0.3198, 0.1598, -0.01, 0.605], [2.788, 0.3117, 0.14, -0.006, 0.49], [2.82, 0.2304, 0.1225, 0, 0.33], [2.86, 0.202, 0.1028, 0, 0.3]]
+ const shape=[[2.075, 0.2879, 0.1991, 0, 0.696], [2.185, 0.2605, 0.1711, 0, 0.68], [2.254, 0.2375, 0.1545, 0, 0.673], [2.343, 0.2169, 0.1415, 0, 0.651], [2.443, 0.2117, 0.1531, -0.007, 0.657], [2.517, 0.251, 0.179, -0.016, 0.67], [2.605, 0.286, 0.206, -0.026, 0.71], [2.687, 0.2936, 0.1894, -0.019, 0.729], [2.751, 0.3198, 0.1598, -0.01, 0.605], [2.788, 0.3117, 0.14, -0.006, 0.49], [2.82, 0.2304, 0.1225, 0, 0.33], [2.86, 0.202, 0.1028, 0, 0.3]]
+ const jacket=fittedRows(shape)
  function uniformPoint(a,j,r=0){
-   const [y,w,d,z]=shape[j]
+   const [y,w,d,z]=jacket(j)
    return [(w+r)*sin(a),y,z-(d+r)*cos(a)]
  }
  for(let i of [-1,1]){
    for(let [start,end,segments,c] of [[0,1,7,satin],[1,1.05,1,red],[1.05,2,4,inkblue],[2,2.03,1,wine],[2.03,3,4,nav],[3,4,7,pearl]]){
-     surface(segments,shape.length-1,(u,v,k,j)=>{
-       const b=[0,shape[j][4],1.268+.065*sin(j*.82),2.53,PI]
+     surface(segments,3*(shape.length-1),(u,v,k,row)=>{
+       const j=row/3,b=[0,jacket(j)[4],1.268+.065*sin(j*.82),2.53,PI]
        function angle(t){let n=Math.floor(t);return b[n]+(t-n)*((b[n+1]||PI)-b[n])}
        return uniformPoint(i*((1-u)*angle(start)+u*angle(end)),j)
      },(u,v,k,j)=>{
+       j/=3
        let occlusion=.93+.07*cos((u-.14)*PI)
        let sheen=1.
        if(start===0){
-         sheen=[.89,.95,.96,.934,.816,.774,.988,1.041,1.,.851,.813,.86][j]
+         const stops=[.89,.95,.96,.934,.816,.774,.988,1.041,1.,.851,.813,.86]
+         sheen=T.MathUtils.lerp(stops[Math.floor(j)],stops[Math.ceil(j)],j%1)
          occlusion=.925+.08*cos((u-.22)*PI)-.104*Math.exp(-((j-3.5-.79*cos(3*u+i*.4))**2)*1.7)
        }
        if(start===1.05){
@@ -319,10 +315,7 @@ export function makePilot(parent) {
        return paint(c).map((p,t)=>p*occlusion*sheen+(t===2?.035:0))
      },i===1)
    }
-   for(let j of [1,3,5]){
-     const [x,y,z]=uniformPoint(i*.725,j,j===5?.031:.019)
-     clasp(x,y,z,.023)
-   }
+
    rope([[i*.309,2.763,-.132],[i*.303,2.671,-.179],[i*.265,2.598,-.191],[i*.221,2.554,-.189],[i*.171,2.543,-.177],[i*.139,2.57,-.197]],.013,9)
    rope([[i*.311,2.751,-.109],[i*.287,2.615,-.166],[i*.231,2.528,-.167],[i*.16,2.504,-.168],[i*.135,2.53,-.169]],.0078,11)
    // Piped lapels and pale metallic top-stitching.
@@ -339,9 +332,9 @@ export function makePilot(parent) {
    line([[i*.126,2.244,.157],[i*.107,2.565,.173],[i*.18,2.657,.168],[i*.238,2.766,.139]],.0057,0xb0b6dd,5)
    line([[i*.238,2.764,-.135],[i*.188,2.729,-.17],[i*.127,2.702,-.194],[i*.001,2.69,-.218]],.0083,gold,5)
  }
- surface(1,8,(u,v,k,j)=>{
-   const [y,w,d,z]=shape[j]
-   return [.016+u*.004,y,z-d-.003]
+ surface(1,24,(u,v,k,j)=>{
+   const [y,w,d,z]=jacket(j/3)
+   return [.013+u*.003,y,z-d-.003]
  },0x7984a9,true)
  // Soft shadow darts follow the new jacket depth.
  for(let side of [-1,1]){
@@ -352,12 +345,14 @@ export function makePilot(parent) {
       return p.map((c,j)=>c*(1-w)+q[j]*w)
     },0xc9cbe9,side===1)
  }
- for(let j of [1,3,5]){
-   let [x,y,z]=uniformPoint(-.147,j,.007)
-   clasp(x,y,z,.021)
+ // Twin rows sit just inside the red jacket piping.
+ for(const side of [-1,1])for(const j of [2,4,6,7]){
+   const [x,y,z]=uniformPoint(side*(j===6?.405:.367),j,.01)
+   clasp(x,y,z,.022)
  }
  // Neck, scarf base and asymmetric white hip belt
- fittedBody(0); fittedBody(4)
+ panel(1)
+ fittedBody(0)
  loft([[2.716,.276,.224],[2.768,.346,.196],[2.84,.226,.174],[2.91,.174,.16]],nav,24)
  loft([[2.772,.288,.205],[2.809,.319,.221],[2.858,.253,.213,.006],[2.892,.199,.192],[2.915,.15,.146]],(u,v,i,j)=>[wine,red,rose,red,rose][j],28,([x,y,z],a)=>[x,y+.018*sin(a*2)+.01*sin(a*3),z])
  // Overlapping satin folds around the neck and a gilt compass brooch.
@@ -374,25 +369,27 @@ export function makePilot(parent) {
  clasp(.097,2.754,-.242,.032)
  line([[-.026,2.928,-.12],[-.039,2.894,-.121],[-.055,2.856,-.137]],.005,braid)
  line([[.026,2.928,-.12],[.039,2.894,-.121],[.055,2.856,-.137]],.005,braid)
+ panel(0)
  for(let side of [-1,1]){
    let route=shape.slice(4,9).map((row,j)=>uniformPoint(side*(1.16-.08*j),4+j,.006))
    line(route,.0028,0xb20c32,4)
  }
- const belt=([x,y,z])=>[x*.947,y+x*.024-.008*cos(z*8)-.008,z*.949]
+ panel(1)
+ const belt=([x,y,z])=>[x*.916,y+x*.024-.008*cos(z*8)+.009,z*.892]
  loft([[2.084,.314,.216],[2.106,.329,.259],[2.205,.304,.225],[2.225,.26,.201]],inkblue,30,belt)
  loft([[2.124,.335,.263],[2.196,.31,.234]],silver,30,belt)
  loft([[2.107,.333,.262],[2.121,.335,.265]],gold,30,belt)
  for(let i of [-1,1]){
-   clasp(.122*i,2.152,-.231,.039)
-   line([[i*.185,2.101,-.191],[i*.187,2.154,-.193],[i*.183,2.202,-.173]],.011,braid)
+   clasp(.111*i,2.17,-.202,.034)
+   line([[i*.185,2.118,-.176],[i*.187,2.167,-.175],[i*.183,2.216,-.154]],.011,braid)
  }
  // Crisp knife pleats, each with a folded shadow and double brass border
  const blades=20
  function pleat(t,v,r=0){
    const a=2*PI*(t/blades+.015)+.158*(1-v),f=1-v
-   const w=.288+.148*f+.04*f*f,d=.219+.093*f+.028*f*f
+   const w=.305+.123*f+.013*f*f,d=.217+.082*f+.019*f*f
    const sw=.016*sin(a+.33)-.012*cos(a*2)+.009*cos(a*6)
-   return [(w+r*f)*sin(a),1.49+.593*v+sw*f,(d+r*f)*cos(a),f*f*.21,a,3]
+   return [(w+r*f)*sin(a),1.619+.472*v+sw*f,(d+r*f)*cos(a),f*f*.21,a,3]
  }
  for(let j=0;j<blades;j++)for(let [l,r,d0,d1,c] of [[0,.75,-.003,.025,0x283661],[.75,.81,.025,-.054,blk],[.81,1,-.054,-.003,0x162142]]){
    let cut=(u,v,h=0)=>pleat(j+l+u*(r-l),v,d0+u*(d1-d0)+h)
@@ -404,29 +401,65 @@ export function makePilot(parent) {
  }
  // Cropped white front panel, a red piped edge on either side
  const bib=(u,v,h=0)=>{
-   const a=(u-.5)*(1.176+.278*v),x=(.443-.179*v+h)*sin(a)
-   return [x,1.74+.419*v+(.012*cos(a*4)-.009*sin(a*1.9))*(1-v),-(.332-.145*v+h)*cos(a)]
+   const a=(u-.5)*(1.176+.278*v),x=(.435-.149*v+h)*sin(a)
+   return [x,1.874+.315*v+(.012*cos(a*4)-.009*sin(a*1.9))*(1-v),-(.316-.11*v+h)*cos(a)]
  }
  surface(24,14,(u,v)=>bib(u,v),(u,v)=>paint(satin).map((c,k)=>c*(.964-.065*cos(8*u-4*v)-.113*v*v-.1*Math.exp(-((v-.72-.1*cos(5*u))**2)*130))+(k===2?.07:0)),true)
  trapeze(bib,0xb7c0e4,.484,.491,0,.978,.008,true,1,5)
  trapeze(bib,gold,0,1,0,.035,.005,true,16)
  for(let side of [0,1]){
     trapeze(bib,red,side?.969:0,side?1:.031,0,.615,.007,true,1,4)
-    for(let v of [.169,.387,.602]){
-      let [x,y,z]=bib(side?.877:.105,v,.01)
+    for(let v of [.185,.49,.749]){
+      let [x,y,z]=bib(side?.832:.168,v,.01)
       clasp(x,y,z,.024)
     }
  }
+ panel(1)
+ // Angled service belt, twin brass welts and fasteners.
+ const sash=strapPoint(false)
+ for(const [lo,hi,col] of [[0,.057,inkblue],[.057,.137,gold],[.137,.18,cord],[.18,.86,nav],[.86,.937,gold],[.937,1,inkblue]]){
+  surface(56,lo===.18?6:2,(u,v)=>sash(2*PI*u,lo+v*(hi-lo)),col)
+ }
+ // Edge returns prevent a sliver of daylight under the rims from above.
+ for(const end of [0,1])surface(56,1,(u,v)=>sash(2*PI*u,end,-.021*v),cord,!end)
+ const [bx,by,bz]=sash(PI+.651,.5,.005)
+ clasp(bx,by,bz,.035)
+ for(const side of [-1,1]){
+   // Shoulder straps dive under the epaulettes. The angled hip straps
+   // taper into the belt instead of ending midway across the torso.
+   line([[side*.215,2.596,-.166],[side*.192,2.674,-.17],[side*.157,2.759,-.129],[side*.117,2.836,-.103]],.011,nav,6)
+   line([[side*.203,2.628,-.166],[side*.177,2.718,-.151],[side*.131,2.819,-.113]],.003,gold,5)
+   const loop=Array.from({length:23},(_,j)=>sash(PI-side*(.36+2.11*j/22),.81+.51*sin(j*PI/22),.004))
+   line(loop,.012,nav,7)
+   const [cx,cy,cz]=loop[4];clasp(cx,cy,cz-.01,.018)
+ }
+
+ oval(0,2.593,-.222,.037,.042,.019,inkblue,18)
+ clasp(0,2.593,-.229,.028)
+ // Twin gold arcs follow the front of the fitted vest.
+ for(const i of [-1,1]){
+  line([[0,2.591,-.238],[i*.065,2.618,-.259],[i*.122,2.643,-.232],[i*.171,2.661,-.179],[i*.203,2.683,-.132]],.0055,gold,6)
+  line([[i*.005,2.581,-.234],[i*.068,2.607,-.26],[i*.125,2.631,-.231],[i*.177,2.65,-.179],[i*.21,2.675,-.126]],.004,inkblue,6)
+ }
+ // Layered sash ends attach to the belt, clear of the animated knee.
+ for(let n=0;n<2;n++){
+  surface(8,12,(u,v)=>{
+   const d=1-v
+   return [-.324-.112*d-.026*sin(d*4.)-.084*(u-.5),2.06-d*(.456+n*.097)+.069*u,.14*(u-.5)-.093+n*.023+.049*d,.051*d,-1,3]
+  },(u,v)=>v<.062||Math.abs(v-.19)<.033?gold:n?wine:inkblue,n===1)
+ }
+ panel(9)
+ foundation(loft,skin,false);panel(5)
  commit(upper)
  // Overlapping swallowtails. The folded lining is crimson and the outer
  // fabric has gold piping, an embroidered chevron, laurels and compass star.
  for(let i of [-1,1]){
    const flip=i<0
    let sail=(u,v,h=0)=>{
-      const t=1-v,twist=sin(PI*t),width=.235+.338*sin(.5*PI*t)+.077*twist
-      const x=.144+.415*t-.064*twist+.009*i*t*t+width*(u-.5)
-      const y=2.155-1.442*t+t*t*(.385*Math.abs(u-.778)-.116*u)+.026*t*sin(u*5)
-      const z=.201+.227*t+.109*twist-(u-.5)*(.15+.057*t)+.061*sin(u*PI)+.023*t*sin(u*PI*3)+h
+      const t=1-v,twist=sin(PI*t),width=.254+.296*sin(.5*PI*t)+.041*twist
+      const x=.132+.407*t-.017*twist+.006*i*t*t+width*(u-.5)-.052*t**6
+      const y=2.155-1.598*t+t*t*(.524*Math.abs(u-.718)+.052*u)+.027*t*sin(u*5)
+      const z=.189+.213*t+.106*twist-(u-.5)*(.15+.057*t)+.061*sin(u*PI)+.023*t*sin(u*PI*3)+h
       return [i*x,y,z,Math.pow(t,1.53)*.711,i*.71+(u-.5)*.24,3]
    }
    surface(12,12,(u,v)=>sail(u,v),(u,v)=>paint(satin).map((c,j)=>c*(.91+.088*sin(u*PI*3+v*.6)+.033*v-.12*Math.exp(-((u-.52-v*.17)**2)*64))+(j===2?.079:0)),flip)
@@ -486,6 +519,11 @@ export function makePilot(parent) {
    for(let y of [.177,.297]){
       surface(8,1,(u,v)=>sail(.147+.05*v*sin(u*2*PI),y+.015*v*cos(u*2*PI),.018+.015*(1-v)),gold,flip)
    }
+   // Brass fasteners follow the curved outer welt on each tail.
+   for(const h of [.36,.5,.64,.78]){
+    const [x,y,z,w,ph,kind]=sail(.93,h,.02)
+    surface(10,4,(u,v)=>[x+.017*cos(PI*2*u)*sin(PI*v),y+.02*cos(PI*v),z+.012*sin(PI*2*u)*sin(PI*v),w,ph,kind],gold)
+   }
    // Short navy facings form the curved cut-away over the pleated skirt.
    let flap=(u,v,h=0)=>{
       const a=.461+.136*v+u*(1.956-.206*v)
@@ -503,17 +541,34 @@ export function makePilot(parent) {
    }
    trapeze(flap,red,0,.018,0,.6,.014,!flip,1,5)
  }
+ // Centre back panel with a shallow inverted pleat and split at the hem.
+ for(const side of [-1,1]){
+  const back=(u,v,bias=0)=>{
+   const t=1-v,w=.145+.184*t
+   const x=side*(w*u+.019*t*t)
+   const y=2.139-t*(.908+.157*u*u)+.012*cos(6*u)*t
+   const z=.238+.199*t+.069*sin(t*PI)-.088*u*u+.012*cos(9*u)*t+bias
+   return [x,y,z,t*t*.352,side*u,3]
+  }
+  surface(15,14,(u,v)=>back(u,v),(u,v)=>paint(u<.09?inkblue:pearl).map(c=>c*(.913+.063*cos(u*9.))),side<0)
+  for(const [a,b,col] of [[0,.032,nav],[.032,.056,gold],[.056,.073,cord]])
+   trapeze(back,col,0,1,a,b,.006,side<0,15)
+  trapeze(back,gold,.047,.071,0,1,.006,side<0,1,14)
+ }
+ panel(2)
  commit(upper,false)
  for(let i of [-1,1]){
   const hip=group(parent,i*.162,1.93,.03),leg=group(hip,0,-1.93)
   boots.push(hip)
    hip.scale.set(.955,1.077,.972);hip.position.y=1.93*hip.scale.y
-  fittedBody(i<0?1:5); fittedBody(i<0?8:9)
-  loft([[.858,.114,.134,.006],[.955,.115,.127],[1.021,.117,.128,-.009],[1.112,.121,.134],[1.22,.134,.154],[1.348,.152,.177],[1.474,.17,.188],[1.633,.176,.196],[1.795,.167,.204],[1.934,.146,.172]],(u,v,k,j)=>{
+   fittedBody(i<0?8:9);panel(0)
+  loft(sections([[.762,.12,.137,.016],[.858,.114,.134,.006],[.955,.115,.127,0],[1.021,.117,.128,-.009],[1.112,.116,.132,0],[1.22,.126,.151,0],[1.348,.142,.166,0],[1.474,.155,.18,0],[1.633,.17,.196,0],[1.795,.172,.204,0],[1.934,.146,.172,0]]),(u,v,k,j)=>{
     const spec=Math.pow(Math.abs(cos(u*2*PI-.384*i)),8)*sin(v*PI)
     return paint(0x242441).map((x,l)=>x*(.848+.13*sin(v*PI))+(l===2?.133:.091)*spec)
   },36)
-  loft([[.866,.057,.054,-.108],[.996,.094,.081,-.106],[1.098,.092,.065,-.097],[1.147,.024,.034,-.102]],nav,8)
+  panel(3);thigh(loft,skin,i,false);panel(i<0?8:6)
+  const greaveStart=pos.length
+ loft([[.866,.057,.054,-.108],[.996,.094,.081,-.106],[1.098,.092,.065,-.097],[1.147,.024,.034,-.102]],nav,8)
   loft([[.913,.036,.042,-.153],[1.016,.077,.048,-.157],[1.104,.063,.017,-.145],[1.15,.004,.002,-.135]],steel,6)
   pin(0,1.01,-.206,.022,.049,gold,-1)
   line([[-.084,.961,-.159],[-.054,.845,-.18],[0,.719,-.169],[.054,.845,-.18],[.084,.961,-.159]],.0045,braid)
@@ -521,6 +576,17 @@ export function makePilot(parent) {
     oval(.12*side,.293,.051,.04,.067,.063,nav,16)
     oval(.147*side,.293,.051,.019,.052,.052,gold,16)
     oval(.156*side,.293,.051,.019,.041,.041,ice,16)
+  }
+  // The enamel shin covers narrow toward the ankle, above a split heel.
+  for(const side of [-1,1]){
+   const path=[[.089,.411,-.108],[.097,.52,-.111],[.102,.659,-.115],[.104,.787,-.113],[.093,.914,-.098]]
+   line(path.map(([x,y,z])=>[x*side,y,z]),.0056,blue,5)
+   line(path.map(([x,y,z])=>[(x+.008)*side,y,z+.009]),.003,gold,5)
+  }
+  // Recessed front trim follows the boot cuff down to the instep.
+  for(const side of [-1,1]){
+   line([[side*.056,.326,-.127],[side*.051,.259,-.145],[side*.062,.206,-.226],[side*.09,.162,-.31]],.009,pearl)
+   oval(side*.078,.232,-.158,.011,.016,.012,gold)
   }
   // Hard shell calves, heel spurs, cyan running lights
   loft([[.23,.092,.117],[.365,.113,.128,.014],[.69,.141,.155,.037],[.88,.126,.147]],blk,10)
@@ -537,25 +603,33 @@ export function makePilot(parent) {
   loft([[.765,.012,.007,-.154],[.856,.053,.024,-.141],[.966,.068,.025,-.134]],inkblue,6)
   pin(0,.882,-.173,.027,.058,braid,-1)
   loft([[.69,.007,.007,-.147],[.778,.014,.013,-.144],[.826,.019,.014,-.154]],red,6)
-  loft([[.015,.04,.044,.076],[.224,.076,.096,.063]],red,8)
-  loft([[.008,.001,.001,-.219],[.021,.114,.146,-.214],[.08,.117,.264,-.11],[.15,.117,.27,-.105],[.24,.094,.154,-.025],[.33,.09,.115,.01]],nav,14)
-  loft([[.018,.113,.166,-.2],[.032,.122,.221,-.156],[.068,.123,.261,-.127]],red,14)
-  loft([[.126,.117,.133,-.253],[.177,.113,.13,-.234],[.223,.101,.084,-.17]],cloth,12)
+  loft([[.012,.079,.073,.096],[.041,.082,.076,.096],[.12,.087,.086,.09]],red,12)
+  loft([[.041,.081,.079,.096],[.128,.09,.088,.093]],inkblue,12)
+  loft([[.008,.001,.001,-.219],[.021,.114,.146,-.214],[.08,.117,.235,-.139],[.15,.117,.27,-.105],[.24,.094,.154,-.025],[.33,.09,.115,.01]],nav,14)
+  loft([[.018,.113,.166,-.2],[.032,.122,.221,-.156],[.068,.123,.195,-.193]],red,14)
+  loft([[.09,.121,.157,-.226],[.149,.122,.148,-.238],[.183,.112,.129,-.231],[.241,.098,.107,-.143],[.282,.085,.092,-.102]],cloth,12)
   loft([[.113,.096,.094,.095],[.18,.11,.095,.114],[.274,.093,.077,.087]],steel,8)
   oval(0,.18,.208,.073,.073,.026,nav)
   oval(0,.18,.227,.057,.057,.017,ice)
   facet(0,.18,.245,.031,.031,.007,white,1)
   line([[-.103,.127,-.311],[0,.09,-.37],[.103,.127,-.311]],.007,gold,4)
   line([[-.044,.207,-.224],[0,.185,-.254],[.044,.207,-.224]],.012,inkblue,4)
+  // End the hard shell below the kneecap. Move every trim and jet
+  // with its panel, preserving the boot contact plane.
+  for(let j=greaveStart;j<pos.length;j+=3){
+   const h=pos[j+1]
+   pos[j+1]-=.165*T.MathUtils.smoothstep(h,.42,1.16)
+   pos[j]*=1-.055*T.MathUtils.smoothstep(h,.51,.93)
+  }
   for(let j=0;j<pos.length;j+=3){
     cloths[j]=T.MathUtils.smoothstep(1.09-pos[j+1],0,.22)
     cloths[j+1]=i;cloths[j+2]=4
   }
+  shapeBody(pos,'leg',false,i)
   commit(leg)
-  const joint=group(upper,i*.315,2.703,0),arm=group(joint,0,-2.703)
+  const joint=group(upper,i*.308,2.703,0),arm=group(joint,0,-2.703)
   if(i===1)parent.userData.grip=group(arm,0,1.77,-.085)
-   arms.push(joint);joint.scale.set(.863,1.103,.946)
-  fittedBody(i<0?2:6)
+   arms.push(joint);joint.scale.set(.818,1.057,.906)
   // Cotton creases caught between two articulated armour shells.
   loft([[1.849,.048,.057,-.086],[2.153,.084,.089,-.036],[2.295,.069,.071],[2.464,.069,.068]],nav,12)
   loft([[2.11,.092,.098,-.058],[2.185,.082,.085,-.029],[2.212,.097,.097,-.021],[2.229,.081,.087,-.016],[2.292,.084,.087],[2.318,.08,.086],[2.339,.091,.088],[2.438,.096,.099],[2.613,.102,.105]],(u,v,k,j)=>[pale,satin,cloth,blue,silver,0xadb5d2,cloth,satin,pearl][j],12,([x,y,z],a,j)=>[x,y+([0,.017,.029,.018,-.026,.01,.022,0,0][j])*sin(a*1+1.7),z])
@@ -563,6 +637,9 @@ export function makePilot(parent) {
   loft([[2.482,.11,.115],[2.54,.112,.116]],silver,16)
   for(let j of [-1,1])clasp(0,2.51,.111*j,.016,j)
   loft([[2.56,.112,.119],[2.578,.113,.12]],red,16)
+  // A continuous sleeve cap remains beneath the independently tilted plate.
+  loft([[2.52,.101,.113],[2.605,.109,.122],[2.672,.118,.124],[2.74,.108,.111],[2.794,.073,.076],[2.809,.004,.004]],satin,24)
+  panel(4);sleeve(loft,skin,false,i);panel(7)
   const boardStart=pos.length
   // Shoulder boards with a raised polished rim, braided loop, band and
   // graduated gold bullion fringe.
@@ -571,9 +648,10 @@ export function makePilot(parent) {
   loft([[2.728,.155,.172],[2.741,.161,.173],[2.76,.159,.168],[2.806,.127,.145],[2.816,.11,.125],[2.825,.002,.002]],(u,v,k,j)=>[cord,amber,braid,gold,braid,gold][j],18)
   loft([[2.812,.121,.143],[2.827,.118,.131],[2.83,.001,.001]],inkblue,16)
   for(let j=0;j<21;j++){
-    let a=(j/20-.5)*PI*1.232,x=cos(a)*i,z=sin(a),y0=2.582+.059*cos(a)+.015*sin(a)+.007*cos(23*a)
+    let a=(j/20-.5)*PI*1.232,x=cos(a)*i,z=sin(a),y0=2.607+.048*cos(a)+.015*sin(a)+.007*cos(23*a)
     loft([[y0,.008,.008,z*.188,x*.185],[y0+.009,.014,.014,z*.185,x*.182],[y0+.018,.0115,.0115,z*.184,x*.18],[2.693,.012,.012,z*.177,x*.174],[2.722,.011,.011,z*.17,x*.158],[2.752,.012,.012,z*.16,x*.151]],(u,v,k,n)=>[cord,gold,amber,k%2?gold:braid,amber,braid][n],5)
   }
+  const boardEnd=pos.length
   for(let j=0;j<2;j++){
     let a=i*(.174+j*.029),b=.192-j*.02
     line([[i*.061,2.76,-.13],[i*.124,2.598,-.132],[a,2.518-j*.046,-.05],[a,2.504-j*.03,.077],[i*.113,2.526,.156],[i*.052,2.7,b]],.012,(u,v,k,n)=>[amber,gold,braid,gold,amber][(k+n+j)%5],5)
@@ -584,6 +662,7 @@ export function makePilot(parent) {
     pos[j+1]-=(.016+.037*outer)*T.MathUtils.smoothstep(pos[j+1],2.49,2.71)
     pos[j+2]*=.92
   }
+  panel(0)
   // Braided aiguillette, stitched shoulder badge and folded sleeves.
   rope([[i*.032,2.733,-.161],[i*.111,2.568,-.159],[i*.172,2.479,-.079],[i*.18,2.46,.063],[i*.104,2.538,.149],[i*.058,2.698,.175]],.011,14)
   for(let k=0;k<4;k++){
@@ -592,7 +671,8 @@ export function makePilot(parent) {
       return [sin(a)*w,2.212+.061*k+.066*v+.017*sin(a+.8*k)+.011*fold*cos(3*a+k),cos(a)*w-.017*(1-k*.31)]
     },(u,v)=>paint(pearl).map((z,k)=>z*(.78+.23*sin(v*PI))+(k===2?.045:0)))
   }
-  // Ornamental navy bracer with raised ivory rims, red enamel and cyan vents.
+  panel(4)
+ // Ornamental navy bracer with raised ivory rims, red enamel and cyan vents.
   loft([[1.855,.066,.08,-.084],[1.938,.107,.12,-.067],[2.032,.112,.122,-.054],[2.143,.108,.117,-.032],[2.174,.1,.104,-.034]],inkblue,16)
   loft([[2.127,.112,.123,-.04],[2.147,.112,.121,-.037]],red,16)
   loft([[2.145,.115,.124,-.04],[2.177,.111,.116,-.032],[2.211,.098,.108,-.023]],cloth,16)
@@ -617,14 +697,27 @@ export function makePilot(parent) {
     line([[.105*sin(a),1.962,-.064+.11*cos(a)],[.116*sin(a),2.056,-.055+.126*cos(a)],[.111*sin(a),2.129,-.04+.126*cos(a)]],.0027,steel,4)
     oval(.123*sin(a),1.938,-.068+.139*cos(a),.006,.006,.006,amber)
   }
+  panel(4)
+  // The reference's short white wrist guards replace the armored sleeves.
+  loft([[1.835,.072,.078,-.083],[1.856,.088,.089,-.081],
+        [1.977,.093,.101,-.061],[1.99,.084,.092,-.061]],pearl,24)
+  for(const h of [1.85,1.955]){
+   const z=-.082+(h-1.85)*.18
+   loft([[h,.094,.103,z],[h+.018,.095,.104,z]],nav,24)
+   loft([[h+.017,.096,.105,z],[h+.024,.096,.105,z]],gold,24)
+  }
+  pin(0,1.923,-.178,.023,.033,gold,-1)
+  panel(9)
   // Navy flight gloves fitted to the supplied hand mesh
   fittedBody(3,-i)
+  loft([[1.796,.05,.058,-.087],[1.824,.073,.071,-.088],[1.883,.082,.091,-.082]],nav,18)
   for(let k=-1;k<2;k++)
     if(i<0)line([[i*.037,1.821,-.085+k*.017],[i*.045,1.784,-.087+k*.018],[i*.05,1.753,-.089+k*.019]],.0037,steel,4)
   for(let j=0;j<pos.length;j+=3){
    cloths[j]=T.MathUtils.smoothstep(2.4-pos[j+1],0,.21)
-   cloths[j+1]=i;cloths[j+2]=5
+   cloths[j+1]=i;cloths[j+2]=j>=boardStart&&j<boardEnd?9:5
   }
+  shapeBody(pos,'arm',false,i)
   commit(arm)
  }
  }
@@ -1069,7 +1162,7 @@ export function makePilot(parent) {
    // Naval officer's cap, curved peak and gilt braid.
    const hat=group(head,0,3.359,0)
    const braid=0xf4bd6b,trim=0xffdf96,coffee=0x863e16,steelblue=0x202947
-   hat.rotation.z=.021;hat.scale.set(.899,.94,.936)
+   hat.rotation.z=.021;hat.scale.set(.91,.965,.954)
    hat.rotation.x=-.027
    const sculpt=([x,y,z])=>[x,y-.141*z-.036*Math.abs(x),z]
    loft([[-.07,.252,.281],[-.058,.273,.302],[-.048,.273,.308],[.051,.282,.315],[.057,.254,.291],[.069,.001,.001]],blk,42)
@@ -1183,9 +1276,13 @@ export function makePilot(parent) {
  ribbon(-1.345,1.27,.101)
  const pennant=group(upper,0,0,0)
  commit(pennant)
+ const fitNeck=neckBinding(neck,uniforms)
+ const fitShoulders=shoulderBinding(arms,uniforms)
+ const fitHips=pelvisBinding(body,boots,uniforms,2.058)
  return function(t=0,speed=0,strafe=0,lift=0,dash=0,lookX=0,lookY=0,motion={}){
   const {spin=0,roll=false,crouch=0,bank=0,glide:spread=0,dive=0,breath=0,down=0,shoot=0,wind=strafe,flow=speed,brake=0,yawRate=0,present=0}=motion
-  clothMotion.step(t,flow,wind,dash,lift,yawRate,brake,present)
+  uniforms.wear.value=motion.wear||0
+ clothMotion.step(t,flow,wind,dash,lift,yawRate,brake,present)
   if(typeof updateFace!=="undefined")updateFace(t,lookX,lookY)
   uniforms.motion.value.set(t,flow,wind,lift)
   uniforms.dash.value=dash;uniforms.gesture.value.set(shoot,down,present)
@@ -1212,7 +1309,7 @@ export function makePilot(parent) {
   for(let k=0;k<2;k++){
     let i=k*2-1
     let arm=arms[k],leg=boots[k]
-    arm.rotation.z=i*(.238+.29*lift+.12*speed+.057*sin(2.9*t+k))-.11*strafe+i*(shoot*.059+.094*dash+.041*brake)
+    arm.rotation.z=i*(.326+.29*lift+.12*speed+.029*sin(2.9*t+k))-.11*strafe+i*(shoot*.059+.094*dash+.041*brake)
     arm.rotation.x=.048+i*.09-.38*speed-.25*lift+.036*sin(t*2.4-i)-.068*shoot+.083*down+.06*i*present
     arm.rotation.y=-i*(.14+.11*glide)-.05*settle
     arm.rotation.x+=push*(.101-.665*i)-.148*settle*i
@@ -1231,10 +1328,8 @@ export function makePilot(parent) {
       arm.rotation.z-=.44*f
      }
     }
-    leg.position.x=i*.162+.024*settle
-    leg.rotation.y=-.053*i
     
-    leg.rotation.z=(.046+.034*speed+.023*lift)*i+.116*strafe-.047*settle
+    leg.rotation.z=(-.004+.05*speed+.023*lift)*i+.116*strafe-.047*settle
     leg.rotation.x=.012+.066*i+speed*(.055+i*.152)+lift*(.066+i*.034)+push*(.251*i-.167)+.072*i*settle-.086*down+.037*sin(1.64*t+i)+.07*brake
     leg.rotation.x+=.19*i*crouch+.09*i*Math.abs(bank)
     // Kai extends the leading arm and scissors her legs.
@@ -1244,5 +1339,8 @@ export function makePilot(parent) {
     leg.rotation.z+=spin*.12*i
     leg.rotation.y=i*(-.094-.061*settle)+.12*strafe+.076*lookX
   }
+  fitNeck()
+  fitShoulders()
+  fitHips()
  }
 }

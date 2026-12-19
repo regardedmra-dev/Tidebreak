@@ -1,3 +1,6 @@
+import {neckBinding,shoulderBinding,pelvisBinding,hipShader,fittedRows} from './fit'
+import {tailoring,seams} from './uniform'
+import {strapPoint,foundation,thigh,sleeve,shapeBody,sealRings,sections,insert} from './anatomy'
 import {fitHeadgear} from './elevation'
 import {lashes} from './lashes'
 import {paintFaceMap,paintPlanes,keyDirection} from './anime-light'
@@ -8,15 +11,18 @@ import * as T from 'three'
 // Rin – swim rescue uniform in local metres. Batch all clothing in each moving joint.
 export function makeRin(parent) {
  const vec=(...v)=>new T.Vector3(...v),{sin,cos,PI}=Math
- const uniforms={motion:{value:new T.Vector4()},dash:{value:0},gesture:{value:new T.Vector3()}}
+ const cutwork=tailoring(),panel=id=>cutwork.panel(pos.length,id)
+ const uniforms={wear:{value:0},motion:{value:new T.Vector4()},dash:{value:0},gesture:{value:new T.Vector3()}}
  const clothMotion=makeDynamics(uniforms)
  const material=new T.ShaderMaterial({uniforms,vertexShader:`
+ uniform float wear; attribute float sectionId; varying vec4 garment;
  attribute vec3 paint;
  attribute vec3 cloth;
  uniform vec4 motion;
  uniform float dash; uniform vec3 gesture;
  uniform vec3 drape[7];
  ${bendShader}
+ ${hipShader}
  varying vec3 N,V,L,C; varying vec2 hair;
  void main(){
    vec3 p=position,flowNormal=normal;
@@ -34,36 +40,47 @@ export function makeRin(parent) {
       float ripple=.037*sin(t*3.04-5.3*w+phase)+.013*cos(5.1*t-7.1*w-phase);
       p+=offset+vec3(.48*ripple,ripple,.69*ripple)*w;
       flowNormal=normalize(normal+vec3(offset.x,offset.z,-offset.y)*.45);
+   }else if(cloth.z==6.){
+      joinNeck(p,flowNormal);
+   }else if(cloth.z==9.){
+      guardPlate(p,flowNormal,phase);
    }else if(cloth.z==5.){
-      float angle=w*(.095+(.167-.107*phase)*speed+(.445-.382*phase)*dash+.12*motion.w+.075*sin(1.75*t+phase)+.16*gesture.x+.1*gesture.y+(.39-.33*phase)*gesture.z);
-      vec2 elbow=p.yz-vec2(2.297,-.005);
-      flowNormal.yz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*flowNormal.yz;
-      p.yz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*elbow+vec2(2.297,-.005);
+      float angle=(.095+(.167-.107*phase)*speed+(.445-.382*phase)*dash+.12*motion.w+.075*sin(1.75*t+phase)+.16*gesture.x+.1*gesture.y+(.39-.33*phase)*gesture.z);
+      if(sectionId==4.||sectionId==7.)joinArm(p,flowNormal,phase);
+      hinge(p,flowNormal,vec2(2.297,.028),.302,angle);
    }else if(cloth.z==4.){
-      float bend=-(.075+(.254+.146*phase)*speed+(.314+.105*phase)*motion.w+(.321+.278*phase)*dash+.08*gesture.z*(phase+1.))*w;
-      vec2 knee=p.yz-vec2(1.,0.);
-      flowNormal.yz=mat2(cos(bend),sin(bend),-sin(bend),cos(bend))*flowNormal.yz;
-      p.yz=mat2(cos(bend),sin(bend),-sin(bend),cos(bend))*knee+vec2(1.,0.);
+      joinHip(p,flowNormal,phase);
+      float bend=-(.075+(.254+.146*phase)*speed+(.314+.105*phase)*motion.w+(.321+.278*phase)*dash+.08*gesture.z*(phase+1.));
+      hinge(p,flowNormal,vec2(1.115,-.025),.36,bend);
    }
    #ifdef EDGE
-    if(cloth.z==6.)p-=normal*.002;else p+=flowNormal*(cloth.z==1.? .0027:.0039);
+    if(cloth.z==6.)p-=flowNormal*.002;else p+=flowNormal*(cloth.z==1.? .0027:.0039);
    #endif
    N=normalize(normalMatrix*flowNormal);
    L=mat3(viewMatrix)*vec3(-.45,.75,-.5);
    vec4 mv=modelViewMatrix*vec4(p,1.);
    V=-mv.xyz; C=paint;hair=vec2(cloth.z==1.?1.:0.,position.y+.034*sin(18.*position.x+phase*.75));
-   gl_Position=projectionMatrix*mv;
+   garment=vec4(position,sectionId);
+   // Whole panels share an ID. Clip hidden panels before rasterization.
+   if(sectionId>4.5&&(wear<.5||(sectionId==7.||sectionId==9.)&&wear<2.5)||
+      sectionId>.5&&sectionId<4.5&&(wear>2.5||wear>1.5&&sectionId>1.5&&sectionId<3.5)){
+     gl_Position=vec4(2.,2.,2.,1.);
+     return;
+   }
+ gl_Position=projectionMatrix*mv;
  }`,fragmentShader:`
+ ${seams.replaceAll("RESCUE","true").replaceAll("ACCENT","vec3(.04,.82,.87)")}
  varying vec3 N,V,L,C; varying vec2 hair;
  void main(){
+ vec3 tint=C; tailor(tint);
  #ifdef EDGE
   gl_FragColor=vec4(.062,.069,.171,1.);
  #else
    vec3 n=normalize(N),v=normalize(V);
    float f=clamp(dot(n,v),0.,1.);
    float light=dot(n,L);
-   vec3 base=mix(C*vec3(.67,.71,.84)+vec3(.017,.018,.05),C,smoothstep(-.58,-.515,light));
-   base=mix(base,C*vec3(1.055,1.046,1.018)+.025,smoothstep(.26,.35,light));
+   vec3 base=mix(tint*vec3(.67,.71,.84)+vec3(.017,.018,.05),tint,smoothstep(-.58,-.515,light));
+   base=mix(base,tint*vec3(1.055,1.046,1.018)+.025,smoothstep(.26,.35,light));
    float rim=smoothstep(.71,.78,1.-f)*smoothstep(.05,.65,light);
    if(hair.x>.5){
       float shadow=smoothstep(.14,.20,light+.58);
@@ -84,11 +101,42 @@ export function makeRin(parent) {
      float spec=dot(n,normalize(L+1.21*v));
      base+=vec3(.093,.105,.142)*smoothstep(.76,.96,spec);
      base+=vec3(.046,.043,.097)*smoothstep(.21,.93,f)*(1.-smoothstep(.51,.99,f));
-     base+=vec3(.075,.117,.162)*smoothstep(.98,.997,spec);
+     base+=vec3(.075,.117,.162)*smoothstep(.98,.997,spec)*(garment.w==3.?.19:1.);
    }
    base+=rim*vec3(.25,.32,.37);
    base+=vec3(.13,.22,.31)*smoothstep(.79,.82,1.-f)*(1.-smoothstep(-.85,-.15,light));
-   if(C.r>.922 && C.b>.57 && C.b<.82 && C.g<.88 && C.g>.677){ base=C*mix(vec3(.948,.865,.849),vec3(1.,1.,1.),smoothstep(-.65,.13,light)); } if(C.r>1.1 || C.g>1.1)base=C;
+   if(garment.w<4.5&&C.r>.922 && C.b>.57 && C.b<.82 && C.g<.88 && C.g>.677){ base=C*mix(vec3(.948,.865,.849),vec3(1.,1.,1.),smoothstep(-.65,.13,light)); } if(C.r>1.1 || C.g>1.1)base=C;
+   bool clothSkin=garment.w<.5&&C.r>.975&&C.g>.794&&C.g<.89&&C.b>.67&&C.b<.82;
+   if((garment.w>=4.5||clothSkin)&&tint.r>.91&&tint.r>tint.g+.07&&tint.b>.6){
+      float key=smoothstep(-.74,.49,light);
+      base=tint*mix(vec3(.86,.695,.674),vec3(1.018,1.,.998),key);
+      base+=vec3(.036,.019,.016)*rim;
+      if(garment.w==5.&&garment.z<0.){
+        vec2 uv=vec2(abs(garment.x),garment.y);
+        float center=1.-smoothstep(.0,.018,uv.x);
+        float soft=exp(-pow(abs(uv.y-2.302)/.138,2.));
+        vec2 d=(uv-vec2(0.,2.244))/vec2(.008,.014);
+        float hollow=exp(-dot(d,d));
+        float oblique=exp(-pow(abs(uv.x-.122+.16*(uv.y-2.27))/.019,2.));
+        base*=1.-vec3(.32,.55,.59)*(.68*hollow+soft*(.079*center+.096*oblique));
+      }
+   }
+   // The same broad highlight runs across the fabric and its piping.
+   if(garment.w==1.||garment.w==5.){
+    vec3 local=garment.xyz;
+    float front=1.-smoothstep(-.14,-.025,local.z);
+    float top=front*exp(-pow(abs(local.y-2.58)/.095,2.));
+    float fold=exp(-pow(abs(local.y-2.486-.095*abs(local.x))/.022,2.));
+    float glint=smoothstep(.915,.994,dot(n,normalize(L+1.2*v)));
+    base*=1.-front*.108*fold;
+    base+=top*glint*vec3(.096,.082,.075);
+    if(garment.w==5.&&local.y<2.46&&local.y>2.096)
+     base*=1.-.092*exp(-pow(abs(local.y-2.447)/.031,2.));
+   }
+   if((garment.w==5.||garment.w==6.||garment.w==8.)&&tint.b>tint.r+.067){
+    float sheen=dot(n,normalize(L+v));
+    base+=vec3(.041,.059,.094)*smoothstep(.71,.98,sheen);
+   }
    gl_FragColor=vec4(clamp(base,0.,1.),1.);
  #endif
  gl_FragColor.rgb=pow(gl_FragColor.rgb,vec3(2.2));
@@ -100,6 +148,7 @@ export function makeRin(parent) {
   silver=0xeff6ff,blue=0x9bb8ee,deep=0x647cc5
  const paint=c=>c===ice?[.2,1.13,1.1]:[(c>>16)/255,((c>>8)&255)/255,(c&255)/255]
  const group=(par,x=0,y=0,z=0)=>{let o=new T.Group();par.add(o);o.position.set(x,y,z);return o}
+ const joins=[]
  let pos=[],indices=[],colors=[],cloths=[]
  function surface(n,m,fn,col,flip=false){
   let off=pos.length/3
@@ -115,24 +164,22 @@ export function makeRin(parent) {
   }
  }
  function commit(par,outline=true){
-  if(par===upper){
-    for(let n=0;n<pos.length;n+=3){
-      const y=pos[n+1],x=pos[n],z=pos[n+2]
-      let curve=Math.exp(-(((y-2.319)/.162)**2))
-      let bust=Math.exp(-(((y-2.611)/.139)**2))*T.MathUtils.smoothstep(-z,.03,.18)
-      let hip=T.MathUtils.smoothstep(y,1.772,1.972)*(1-T.MathUtils.smoothstep(y,1.98,2.27))
-      pos[n]=x*(1-.066*curve+.025*hip)
-      pos[n+2]=z*(1+.116*bust-.036*curve)
-    }
-  }
+  if(par===upper)shapeBody(pos,'trunk',true)
   let g=new T.BufferGeometry()
   for(let [k,a] of [['position',pos],['paint',colors],['cloth',cloths]])g.setAttribute(k,new T.Float32BufferAttribute(a,3))
+  g.setAttribute('sectionId',new T.BufferAttribute(cutwork.finish(pos.length/3),1))
   g.setIndex(indices);g.computeVertexNormals()
+  sealRings(g.attributes.normal,joins)
   par.add(new T.Mesh(g,material));if(outline)par.add(new T.Mesh(g,ink))
   pos=[];indices=[];colors=[];cloths=[]
  }
  // [height, half-width, half-depth, z, x]
  function loft(rows,col,n=18,style=p=>p){
+  const start=pos.length/3
+  for(let j=0;j<rows.length;j++){
+   const first=start+j*(n+1)
+   joins.push([first,first+n])
+  }
   surface(n,rows.length-1,(u,v,i,j)=>{
    let [y,w,d=w,z=0,x=0]=rows[j],a=u*2*PI
    return style([x+w*sin(a),y,z+d*cos(a)],a,j,i)
@@ -167,65 +214,10 @@ export function makeRin(parent) {
  // so each applique follows the same curve and flutter as its panel.
  parent.scale.set(.963,1,.969)
  const boots=[],arms=[]
- neck.scale.set(.929,.917,.94)
+ neck.scale.set(.968,.959,.977)
  neck.position.y+=.021
- // The source has no joints. Attach the re-centred sections to the existing
- // torso, hip and shoulder pivots, then bind to the elbow and knee shaders.
- const fittedBody=(()=>{
-    const blocks=[],bytes=require('./body7.bin')
-    let offset=0
-    for(let part=0;part<10;part++){
-       const [nv,ni]=new Uint32Array(bytes.buffer,offset,2);offset+=8
-       const xyz=new Float32Array(bytes.buffer,offset,3*nv);offset+=12*nv
-       const faces=new Uint16Array(bytes.buffer,offset,ni);offset+=2*(ni+(ni%2))
-       blocks.push({xyz,faces})
-    }
-    return (part,side=1)=>{
-       const {xyz,faces}=blocks[part],base=pos.length/3
-       for(let j=0;j<xyz.length;j+=3){
-         const x=xyz[j]*side*(part>=8?.61:1),y=xyz[j+1],z=xyz[j+2]*(part>=8?.84:1)
-         const neckBlend=!part ? T.MathUtils.smoothstep(y,2.861,2.957) : 0
-         const join=neckBlend*T.MathUtils.smoothstep(-z,-.012,.069)
-         let px=x*(1-.165*neckBlend),py=y+join*.047,pz=z-.017*neckBlend
-         if(part===3){
-           let f=T.MathUtils.smoothstep(1.83-y,0,.18)
-           px*=1-.122*f
-           pz=-.088+(z+.088)*(1-.374*f)
-           py+=.012*f
-         }
-         pos.push(px,py,pz);cloths.push(0,0,neckBlend?6:0)
-         let c=nav
-         if(!part && y>2.855)c=0xffd5ba
-         if(part===1||part===5)c=y<1.29?skin:0x242947
-         if(part===2||part===6)c=y<2.54?skin:nav
-         if(part===3||part===7)c=y<1.716?0x151c38:0x212d53
-         let color=paint(c)
-         if(!part && y>2.855){
-           let occlusion=T.MathUtils.smoothstep(y,2.918,3.058)
-           color=color.map((v,ch)=>v*(1-occlusion*[.069,.204,.195][ch]))
-         }
-         colors.push(...color)
-       }
-       for(let j=0;j<faces.length;j+=3){
-         if(part===0&&Math.min(...[0,1,2].map(k=>xyz[faces[j+k]*3+1]))>2.862)continue
-         indices.push(base+faces[j],base+faces[j+(side<0?2:1)],base+faces[j+(side<0?1:2)])
-       }
-       if(part===0){
-          const mesh=require('./rev11/throat.bin')
-          const [nv,nt]=new Uint32Array(mesh.buffer,mesh.byteOffset,2)
-          const points=new Float32Array(mesh.buffer,mesh.byteOffset+8,3*nv)
-          const tris=new Uint16Array(mesh.buffer,mesh.byteOffset+8+12*nv,3*nt)
-          const start=pos.length/3
-          for(let k=0;k<points.length;k+=3){
-            const x=points[k],y=points[k+1],z=points[k+2]
-            const shade=T.MathUtils.smoothstep(y+.09*z,2.93,2.984)
-            pos.push(x,y,z);cloths.push(0,0,6)
-            colors.push(...paint(skin).map((c,j)=>c*(1-shade*[.055,.174,.173][j])))
-          }
-          for(const i of tris)indices.push(i+start)
-       }
-    }
- })()
+ const fittedBody=(part,side=1)=>insert(part,side,pos,indices,colors,cloths,paint,skin)
+
  // Rin, Rescue Division. A one-piece competition springsuit with a
  // quick-release rescue belt, sealed radio, ankle jets, and tow straps.
  const carbon=0x101426,indigo=0x242947,pool=0x00ced1,tide=0x007b99,coral=0xff5521,
@@ -249,27 +241,30 @@ export function makeRin(parent) {
  }
  // Graded sections measured on the uploaded torso, with extra clearance at hips
  // for independent hip rotation. The racing stripes follow the panel seams.
- fittedBody(0);fittedBody(4)
+ fittedBody(0);
+ panel(0)
  const bodyShell=[
- [1.821,.209,.16,.006],[1.936,.335,.222,.004],[2.002,.328,.224,.003],[2.086,.299,.201,0],[2.163,.255,.172,0],[2.246,.228,.158,0],[2.337,.216,.144,0],[2.417,.213,.149,-.004],[2.494,.236,.171,-.012],[2.555,.261,.19,-.024],[2.611,.28,.2,-.027],[2.678,.295,.188,-.018],[2.729,.309,.165,-.011],[2.775,.302,.145,0],[2.804,.25,.124,0],[2.836,.174,.108,0],[2.858,.124,.102,0],[2.901,.116,.098,0]]
+ [1.81,.106,.139,.006],[1.936,.303,.19,.004],[2.002,.328,.224,.003],[2.086,.299,.201,0],[2.163,.255,.172,0],[2.246,.228,.158,0],[2.337,.214,.15,0],[2.417,.219,.156,-.004],[2.494,.236,.171,-.012],[2.555,.273,.207,-.028],[2.611,.287,.218,-.024],[2.678,.288,.195,-.018],[2.729,.309,.165,-.011],[2.775,.302,.145,0],[2.804,.25,.124,0],[2.836,.174,.108,0],[2.858,.124,.102,0],[2.901,.116,.098,0]]
+ const suit=fittedRows(bodyShell)
  const cut=(a,j,h=0)=>{
-   let [y,w,d,z]=bodyShell[j]
+   let [y,w,d,z]=suit(j)
    return [(w+h)*sin(a),y,z-(d+h)*cos(a)]
  }
- const stations=[.89,.98,1.045,1.09,1.062,1.057,1.046,1.056,.962,.787,.692,.568,.455,.366,.316,.317,.313,.289]
+ const stations=[.89,.98,1.045,1.09,.934,.885,.862,.883,.827,.753,.698,.599,.506,.4,.316,.317,.313,.289]
  for(let side of [-1,1]){
-  const panels=[[0,.07,3,carbon],[.07,.115,1,graph],[.115,.93,10,indigo],[.93,1,1,pool],[1,1.11,2,carbon],[1.11,1.42,4,canvas],[1.42,1.49,1,carbon],[1.49,1.58,2,coral],[1.58,2,6,carbon],[2,2.06,2,tide],[2.06,2.65,6,indigo],[2.65,2.75,2,pool],[2.75,3,7,carbon]]
-  for(let [l,r,n,c] of panels)surface(n,bodyShell.length-1,(u,v,k,j)=>{
-   const b=[0,stations[j],1.77+.27*cos(.36*j),PI],t=l+u*(r-l),m=Math.min(2,Math.floor(t))
+  const panels=[[0,.07,3,carbon],[.07,.115,1,graph],[.115,.91,10,indigo],[.91,.962,2,pool],[.962,1.04,2,carbon],[1.04,1.37,5,canvas],[1.37,1.43,2,carbon],[1.43,1.51,2,coral],[1.51,2,6,carbon],[2,2.06,2,tide],[2.06,2.65,6,indigo],[2.65,2.75,2,pool],[2.75,3,7,carbon]]
+  for(let [l,r,n,c] of panels)surface(n,3*(bodyShell.length-1),(u,v,k,row)=>{
+   const j=row/3,st=T.MathUtils.lerp(stations[Math.floor(j)],stations[Math.ceil(j)],j%1)
+   const b=[0,st,1.626+.212*cos(.36*j),PI],t=l+u*(r-l),m=Math.min(2,Math.floor(t))
    const a=b[m]+(b[m+1]-b[m])*(t-m)
    return cut(a*side,j)
   },(u,v,k,j)=>paint(c).map((col,channel)=>{
     let spec=Math.pow(sin(PI*u),3)*(.5+.5*sin(v*13.-1.))
-    if(j<3)return paint(indigo)[channel]*(.95+.025*cos(3*u))
+    if(j<9)return paint(indigo)[channel]*(.95+.025*cos(3*u))
     return col*(.78+.22*cos((u-.48)*PI)+.047*sin(24*v))+(channel==2?.086:.054)*spec
   }),side>0)
-  line(stations.slice(3).map((a,j)=>cut(a*side,j+3,.002)),.0021,0x94fff7,4)
-  line(stations.slice(5,16).map((a,j)=>cut(side*(a+.075),j+5,.002)),.002,graph,4)
+  line(stations.slice(3).map((a,j)=>cut(a*.937*side,j+3,.004)),.0021,0x94fff7,4)
+  line(stations.slice(5,16).map((a,j)=>cut(side*(a+.023),j+5,.004)),.002,graph,4)
   // Reflected chevrons at the collar bones
   for(let j=0;j<3;j++){
     const a=.81+j*.124
@@ -291,9 +286,10 @@ export function makeRin(parent) {
  casing(0,2.849,-.134,.019,.023,.013,graph)
  line([[.007,2.848,-.151],[.009,2.808,-.178],[.029,2.773,-.198]],.009,coral,7)
  casing(.028,2.773,-.199,.012,.009,.009,amber8)
+ panel(1)
  // Molded quick-release shoulder straps.
  for(let i of [-1,1]){
-   const points=[[.246,2.48,-.089],[.23,2.56,-.139],[.207,2.645,-.182],[.195,2.717,-.168],[.183,2.773,-.131],[.172,2.825,-.08],[.169,2.844,.01],[.175,2.813,.108],[.183,2.743,.147],[.153,2.66,.164]]
+   const points=[[.246,2.48,-.079],[.23,2.56,-.148],[.207,2.645,-.187],[.195,2.717,-.159],[.183,2.773,-.125],[.172,2.825,-.08],[.169,2.844,.01],[.175,2.813,.108],[.183,2.743,.147],[.153,2.66,.164]]
    const path=new T.CatmullRomCurve3(points.map(([x,y,z])=>vec(i*x,y,z)))
    surface(10,40,(u,v)=>{
       let c=path.getPoint(v),d=path.getTangent(v),q=2*PI*u
@@ -307,14 +303,15 @@ export function makeRin(parent) {
    casing(.215*i,2.626,-.186,.021,.007,.002,cloud,.002)
  }
  // Load-bearing belt, twin clips, waterproof pouch
- const belt=([x,y,z])=>[x,y-.092*x,z]
- loft([[2.02,.329,.223],[2.046,.338,.229],[2.132,.308,.209],[2.146,.296,.196]],carbon,36,belt)
- loft([[2.051,.338,.23],[2.118,.316,.218]],graph,36,belt)
- loft([[2.058,.339,.232],[2.072,.334,.229]],pool,36,belt)
- casing(0,2.09,-.229,.089,.053,.022,carbon)
- casing(0,2.09,-.25,.078,.041,.008,0xe1e5ed)
- casing(0,2.09,-.259,.056,.027,.005,carbon)
- for(let i=-1;i<2;i++)casing(i*.027,2.09,-.266,.006,.018,.002,coral,.002,.38)
+ const belt=strapPoint(true)
+ for(const [lo,hi,col] of [[0,.12,carbon],[.12,.22,pool],[.22,.29,carbon],[.29,.87,graph],[.87,1,carbon]]){
+  surface(52,lo===.29?5:2,(u,v)=>belt(2*PI*u,lo+v*(hi-lo)),col)
+ }
+ for(const end of [0,1])surface(52,1,(u,v)=>belt(2*PI*u,end,-.03*v),carbon,!end)
+ casing(0,2.09,-.213,.089,.053,.022,carbon)
+ casing(0,2.09,-.234,.078,.041,.008,0xe1e5ed)
+ casing(0,2.09,-.2349,.056,.027,.005,carbon)
+ for(let i=-1;i<2;i++)casing(i*.027,2.09,-.25,.006,.018,.002,coral,.002,.38)
  for(let i of [-1,1]){
    casing(.165*i,2.087-.013*i,-.19,.021,.065,.02,carbon)
    casing(.165*i,2.087-.013*i,-.211,.012,.046,.005,i===1?pool:coral)
@@ -326,6 +323,7 @@ export function makeRin(parent) {
  casing(-.296,2.101,-.074,.069,.094,.078,indigo,.015)
  casing(-.296,2.143,-.144,.057,.042,.017,carbon)
  for(let j=0;j<3;j++)casing(-.295,2.12+j*.02,-.163,.044,.004,.004,j===1?ice:graph)
+ panel(0)
  // Externally mounted float packs above the hips, with an inset rescue emblem
  for(let i of [-1,1]){
    casing(.124*i,2.24,.179,.067,.181,.064,carbon,.018,.2*i)
@@ -334,20 +332,27 @@ export function makeRin(parent) {
    line([[.148*i,2.38,.182],[.205*i,2.526,.137],[.148*i,2.715,.131],[.127*i,2.797,.111]],.021,rubber)
    line([[.148*i,2.38,.198],[.207*i,2.526,.157],[.151*i,2.715,.152],[.127*i,2.791,.129]],.007,pool)
  }
+ panel(1)
  medic(0,2.622,.175,.082)
  // Distinct number on back, thick stencil strokes
  for(const stroke of [[[-.06,2.514],[-.037,2.539],[-.037,2.45]],[[.004,2.539],[.063,2.539],[.063,2.497],[.004,2.497],[.004,2.451],[.063,2.451]]]){
    for(let j=1;j<stroke.length;j++)line(stroke.slice(j-1,j+1).map(([x,y])=>[x,y,.157]),.009,cloud,5)
  }
+ panel(0);foundation(loft,skin,true);panel(5)
+ // Rescue collar and the centre of the radio clasp.
+ loft([[2.842,.153,.124],[2.855,.142,.114],[2.897,.124,.108],[2.903,.103,.094]],carbon,32)
+ loft([[2.849,.15,.123],[2.857,.142,.118]],pool,32)
+ casing(0,2.87,-.119,.027,.024,.007,amber8,.005)
  commit(upper)
  // Quick-release orange webbing with heat-sealed edges.
  for(let i of [-1,1]){
-   if(i===1)continue;const len=.51
+   if(i===1)continue;const len=.614
    surface(6,24,(u,t,k,j)=>{
      const a=t*PI
-     return [i*(.29+.135*t+.046*sin(a))+.025*cos(a)*(2*u-1),2.084-len*t,.116+.288*t+.06*sin(2*a)+(u-.5)*.047*sin(a),t*t*.51,i,3]
+     return [i*(.295+.17*t+.023*sin(a))+.025*cos(a)*(2*u-1),2.084-len*t,.116+.288*t+.06*sin(2*a)+(u-.5)*.047*sin(a),t*t*.51,i,3]
    },(u,t,k,j)=>j===21||j===18?canvas:k===0||k===6?carbon:coral,i===1)
  }
+ panel(0)
  commit(upper,false)
  upper.children.at(-1).material=material.clone()
  upper.children.at(-1).material.uniforms=uniforms
@@ -356,28 +361,49 @@ export function makeRin(parent) {
    const hip=group(parent,i*.161,1.93,.01),leg=group(hip,0,-1.93)
    boots.push(hip)
    hip.scale.set(1,1.046,1);hip.position.y=1.93*hip.scale.y
-   fittedBody(i<0?1:5);fittedBody(i<0?8:9)
+   fittedBody(i<0?8:9);panel(0)
    // Racing suit legs, inset panel follows the outer thigh.
-   const thighs=[[1.293,.142,.166],[1.343,.151,.176],[1.48,.161,.189],[1.62,.175,.201],[1.745,.185,.213],[1.856,.189,.22],[1.927,.182,.218],[1.978,.172,.207],[2.034,.142,.168]]
-   oval(-i*.011,1.923,.007,.175,.192,.19,indigo,28)
-   loft(thighs,(u,v,k,j)=>paint(indigo).map((c,z)=>c*(.85+.135*sin(PI*v))+(z===2?.094:.059)*Math.pow(Math.abs(cos(2*PI*u+.5*i)),8)*sin(PI*v)),40,([x,y,z])=>[x-i*.013*T.MathUtils.smoothstep(y,1.53,1.88),y,z])
+   const thighs=sections([[1.324,.132,.154],[1.37,.139,.166],[1.48,.15,.179],[1.62,.17,.198],[1.715,.178,.197],[1.775,.18,.205],[1.83,.182,.218],[1.888,.18,.227],[1.941,.163,.204],[1.978,.145,.169],[2.034,.119,.127]])
+   // The shorts and the outer stripe share one shaped seat.
+   function shortPoint(x,y,z){
+    const lift=T.MathUtils.smoothstep(y,1.54,1.9)
+    const back=Math.max(0,z/.226)
+    const seat=Math.exp(-(((y-1.88)/.099)**2))
+    return [x-i*.013*lift,y,z+back*(seat*.035+.009*lift)-.008*lift]
+   }
+   loft(thighs,(u,v,k,j)=>paint(indigo).map((c,z)=>c*(.85+.135*sin(PI*v))+(z===2?.094:.059)*Math.pow(Math.abs(cos(2*PI*u+.5*i)),8)*sin(PI*v)),40,([x,y,z])=>shortPoint(x,y,z))
    for(let [a,b,c] of [[-.49,-.39,pool],[-.39,-.05,carbon],[-.05,.29,cloud],[.29,.36,coral],[.36,.62,carbon]]){
      surface(4,thighs.length-1,(u,v,k,j)=>{
-       let [y,w,d]=thighs[j],q=PI/2+a+(b-a)*u+.298-.134*v+.083*sin(PI*v)
-       return [i*((w+.004)*sin(q)-.013*T.MathUtils.smoothstep(y,1.53,1.88)),y,(d+.004)*cos(q)]
+       let [y,w,d]=thighs[j],q=PI/2+a+(b-a)*u+.372-.096*v+.122*sin(PI*v)
+       return shortPoint(i*(w+.004)*sin(q),y,(d+.004)*cos(q))
      },c,i<0)
    }
-   loft([[1.272,.137,.164],[1.298,.153,.181],[1.348,.156,.184]],carbon,28)
-   loft([[1.3,.155,.183],[1.317,.158,.185]],i===1?coral:pool,28)
-   loft([[1.24,.131,.161],[1.286,.143,.169]],0x24283f,26)
-   // Neoprene knee cuffs, fitted calf and strapped water shoes
-   loft([[.405,.089,.1,.018],[.578,.1,.111,.021],[.665,.118,.132,.025],[.744,.121,.137,.024],[.814,.115,.123,.012],[.914,.105,.114],[1.014,.107,.121,-.008],[1.082,.108,.119,-.006],[1.235,.129,.156],[1.28,.136,.164]],(u,v,k,j)=>[skin,skin,skin,skin,skin,0xffd4c1,0xffc9b9,0xffd2c0,skin,skin][j],30)
+   loft([[1.284,.129,.155],[1.321,.141,.165],[1.371,.144,.171]],carbon,28)
+   loft([[1.323,.144,.169],[1.342,.146,.173]],i===1?coral:pool,28)
+   loft([[1.246,.127,.151],[1.298,.134,.159]],0x24283f,26)
+   panel(3);thigh(loft,skin,i,true);panel(i<0?8:6)
+ // Neoprene knee cuffs, fitted calf and strapped water shoes
+   loft(sections([[.405,.089,.1,.018],[.526,.098,.109,.013],[.626,.111,.128,.016],
+    [.715,.118,.138,.021],[.784,.116,.131,.017],[.865,.108,.121,.009],
+    [.935,.102,.112,-.001],[1.015,.109,.124,-.009],[1.078,.108,.121,-.002],
+    [1.15,.114,.135,.001],[1.235,.12,.145,.003],[1.306,.131,.156,0]]),
+    (u,v)=>paint(skin).map((c,k)=>c*(1-[0,.061,.04][k]*Math.exp(-(((v-.692)/.092)**2)))),30)
+   panel(0)
+   // A split strap wraps the pad and the pressure cuff on the opposite leg.
+   if(i===-1){
+    loft([[1.207,.127,.152],[1.24,.13,.154]],carbon,28)
+    loft([[1.218,.13,.156],[1.226,.131,.157]],coral,28)
+   }
    if(i===1){
      loft([[.904,.112,.129],[.98,.113,.138,-.009],[1.086,.123,.134],[1.165,.126,.15]],carbon,20)
      loft([[1.10,.126,.145],[1.126,.129,.15]],pool,20)
-     casing(.004,1.005,-.124,.076,.086,.034,graph,.022)
-     plus(.005,1.009,-.161,.032,canvas)
+     casing(.004,1.015,-.124,.086,.119,.034,carbon,.022)
+     casing(.004,1.015,-.143,.076,.097,.025,graph,.021)
+     for(const side of [-1,1])oval(side*.067,1.081,-.166,.007,.009,.004,amber8,8)
+     plus(.005,1.02,-.172,.032,canvas)
    }
+   panel(3)
+   // The flotation boot has a fitted sock, padded tongue and crossed laces.
    loft([[.12,.098,.128],[.3,.107,.119],[.401,.117,.13],[.52,.108,.121,.012],[.575,.108,.125,.02]],carbon,22)
    loft([[.508,.113,.131,.012],[.55,.112,.128,.018]],canvas,22)
    loft([[.55,.114,.13,.018],[.571,.112,.128,.02]],coral,22)
@@ -385,27 +411,54 @@ export function makeRin(parent) {
    loft([[.044,.142,.284,-.108],[.078,.148,.299,-.11],[.113,.148,.303,-.104]],canvas,22)
    loft([[.113,.146,.301,-.102],[.136,.145,.298,-.102]],pool,22)
    loft([[.133,.141,.155,-.244],[.153,.131,.149,-.243],[.20,.099,.132,-.2]],cloud,18)
-   for(let k=0;k<3;k++)line([[-.103,.203+k*.041,-.226+k*.046],[0,.228+k*.043,-.244+k*.043],[.103,.203+k*.041,-.226+k*.046]],.014,k===1?coral:canvas)
+   loft([[.174,.095,.041,-.232],[.232,.102,.046,-.172],[.315,.092,.031,-.126],[.36,.077,.022,-.119]],graph,16)
+   for(let k=0;k<3;k++)for(const sign of [-1,1]){
+    const y=.19+k*.043,z=-.244+k*.049
+    line([[sign*.105,y,z+.029],[0,y+.028,z-.009],[-sign*.091,y+.05,z+.055]],.009,k===1?coral:canvas,5)
+    oval(sign*.103,y,z+.025,.017,.013,.017,graph,8)
+   }
    for(let j of [-1,1]){
      casing(.109*j,.311,-.01,.026,.083,.095,graph,.013)
      casing(.136*j,.315,-.01,.005,.041,.075,canvas)
      casing(.142*j,.314,-.028,.006,.012,.037,coral)
      line([[.113*j,.138,-.247],[.136*j,.167,-.169],[.123*j,.212,-.079],[.106*j,.235,.06]],.008,cloud)
    }
+   // Dark tongue, arched white toe protection and exposed vamp straps.
+   loft([[.118,.145,.162,-.242],[.157,.143,.151,-.243],[.178,.133,.14,-.234]],canvas,28)
+   for(let k=0;k<3;k++){
+    const y=.175+k*.045,z=-.292+.055*k
+    line([[-.106,y,z+.043],[-.076,y+.021,z],[0,y+.032,z-.021],[.076,y+.021,z],[.106,y,z+.043]],.014,k===1?coral:cloud,7)
+   }
    casing(0,.269,.133,.114,.135,.09,graph,.025)
    for(let [z,r,c] of [[.223,.089,carbon],[.246,.076,coral],[.257,.061,carbon],[.267,.046,ice],[.278,.024,white]])oval(0,.27,z,r,r,.015,c,14)
    for(let j=0;j<pos.length;j+=3){cloths[j]=T.MathUtils.smoothstep(1.09-pos[j+1],0,.22);cloths[j+1]=i;cloths[j+2]=4}
-   commit(leg)
+   shapeBody(pos,'leg',true,i)
+  commit(leg)
    const joint=group(upper,i*.306,2.703,0),arm=group(joint,0,-2.703)
    if(i===1)parent.userData.grip=group(arm,0,1.77,-.085)
-   arms.push(joint);joint.scale.set(.951,1.102,.953)
-   fittedBody(i<0?2:6);fittedBody(3,-i)
+   arms.push(joint);joint.scale.set(.895,1.043,.917)
+   fittedBody(3,-i)
+   loft([[1.786,.046,.058,-.087],[1.824,.072,.071,-.088],[1.884,.084,.091,-.078]],carbon,18)
+   panel(0)
    loft([[1.841,.064,.063,-.085],[2.109,.083,.091,-.041],[2.195,.089,.091,-.018],[2.234,.086,.088,-.008],[2.32,.078,.084],[2.405,.077,.081],[2.478,.086,.092],[2.6,.094,.103]],skin,26)
    loft([[2.505,.091,.104],[2.55,.103,.113],[2.675,.116,.132],[2.741,.116,.126],[2.798,.081,.094],[2.827,.003,.003]],carbon,26)
    loft([[2.572,.108,.119],[2.698,.122,.139],[2.755,.116,.131],[2.806,.08,.099],[2.828,.023,.031],[2.829,.001,.001]],i===1?coral:pool,26)
    loft([[2.521,.099,.112],[2.541,.105,.116]],canvas,26)
-   casing(0,2.658,-.128,.059,.051,.011,carbon,.012)
-   plus(0,2.66,-.145,.031,cloud)
+   // Wrap the rescue insignia around the outside of the sleeve.
+   for(const [w,h,d,col] of [[.066,.057,.006,carbon],[.044,.013,.011,cloud],[.013,.04,.012,cloud]]){
+    surface(10,4,(u,v)=>{
+     const a=i*(1.16+(u-.5)*w*15)
+     return [(.122+d)*sin(a),2.666+(v-.5)*2*h,-(.139+d)*cos(a)]
+    },col,i>0)
+   }
+   loft([[2.553,.11,.122],[2.566,.111,.123]],i===1?coral:pool,26)
+   panel(4);sleeve(loft,skin,true,i);panel(7)
+   if(i===-1){
+    loft([[2.496,.094,.111],[2.548,.098,.113],[2.599,.1,.117]],pool,28)
+    casing(-.09,2.549,-.042,.015,.058,.055,graph,.007)
+    casing(-.105,2.549,-.046,.009,.041,.035,coral,.005)
+    panel(9)
+   }
    loft([[1.814,.068,.081,-.091],[1.935,.096,.117,-.064],[2.11,.102,.117,-.035],[2.145,.09,.101,-.022]],carbon,18)
    loft([[1.864,.082,.098,-.077],[1.904,.096,.114,-.065]],coral,20)
    loft([[1.962,.105,.125,-.06],[2.094,.112,.125,-.034]],cloud,18)
@@ -414,7 +467,8 @@ export function makeRin(parent) {
    casing(.079*i,2.023,-.15,.047,.056,.012,graph)
    for(let k=0;k<3;k++)casing(.078*i,1.997+k*.026,-.163,.029,.006,.002,k===0?coral:ice,.001)
    for(let j=0;j<pos.length;j+=3){cloths[j]=T.MathUtils.smoothstep(2.4-pos[j+1],0,.21);cloths[j+1]=i;cloths[j+2]=5}
-   commit(arm)
+   shapeBody(pos,'arm',true,i)
+  commit(arm)
  }
 
  // Soft lobes bridge the fine original ear rim to the new jaw.
@@ -800,9 +854,13 @@ export function makeRin(parent) {
   fitHeadgear(head,'goggles')
   fitHeadgear(head,'rin')
  }
+ const fitNeck=neckBinding(neck,uniforms)
+ const fitShoulders=shoulderBinding(arms,uniforms)
+ const fitHips=pelvisBinding(body,boots,uniforms,1.999)
  return function(t=0,speed=0,strafe=0,lift=0,dash=0,lookX=0,lookY=0,motion={}){
   const {spin=0,roll=false,crouch=0,bank=0,glide:spread=0,dive=0,breath=0,down=0,shoot=0,wind=strafe,flow=speed,brake=0,yawRate=0,present=0}=motion
-  clothMotion.step(t,flow,wind,dash,lift,yawRate,brake,present)
+  uniforms.wear.value=motion.wear||0
+ clothMotion.step(t,flow,wind,dash,lift,yawRate,brake,present)
   if(typeof updateFace!=="undefined")updateFace(t,lookX,lookY)
   uniforms.motion.value.set(t,flow,wind,lift)
   uniforms.dash.value=dash;uniforms.gesture.value.set(shoot,down,present)
@@ -827,7 +885,7 @@ export function makeRin(parent) {
   for(let k=0;k<2;k++){
     let i=k*2-1
     let arm=arms[k],leg=boots[k]
-    arm.rotation.z=i*(.238+.058*present+.29*lift+.12*speed+.057*sin(2.9*t+k))-.11*strafe+i*(shoot*.059+.094*dash+.041*brake)
+    arm.rotation.z=i*(.326+.058*present+.29*lift+.12*speed+.029*sin(2.9*t+k))-.11*strafe+i*(shoot*.059+.094*dash+.041*brake)
     arm.rotation.x=.048+i*.09-.38*speed-.25*lift+.036*sin(t*2.4-i)-.068*shoot+.083*down+.06*i*present
     arm.rotation.y=-i*(.14+.11*glide)-.05*settle
     arm.rotation.x+=push*(.101-.665*i)-.148*settle*i
@@ -846,10 +904,8 @@ export function makeRin(parent) {
       arm.rotation.z-=.44*f
      }
     }
-    leg.position.x=i*.161+.024*settle
-    leg.rotation.y=-.053*i
     
-    leg.rotation.z=(.046+.034*speed+.023*lift)*i+.116*strafe-.047*settle
+    leg.rotation.z=(.102+.009*speed+.023*lift)*i+.116*strafe-.047*settle
     leg.rotation.x=.012+.066*i+speed*(.055+i*.152)+lift*(.088+i*.072)+push*(.369*i-.072)+.072*i*settle-.086*down+.037*sin(1.64*t+i)+.07*brake
     leg.rotation.x+=.19*i*crouch+.09*i*Math.abs(bank)
     // Rin tucks close to the axis, then unfolds before touchdown.
@@ -859,5 +915,8 @@ export function makeRin(parent) {
     leg.rotation.z-=spin*.048*i
     leg.rotation.y=i*(-.094-.061*settle)+.12*strafe+.076*lookX
   }
+  fitNeck()
+  fitShoulders()
+  fitHips()
  }
 }

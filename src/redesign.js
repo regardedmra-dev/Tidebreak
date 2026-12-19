@@ -53,7 +53,11 @@ vec3 profile(vec3 p){
   p.y+=lid*eyeLift*high*(.107-${rin?'.052':'.179'}*centerView)*(y-3.126);
   p.y+=lid*sideEye*low*.16*(y-3.116);
   float chin=face*exp(-pow(abs(y-2.956)/.037,2.));
-  p.x*=1.-.047*chin*low;
+  // Shared head and eyelid warp, anchored at the temple and ear.
+  float taper=jaw*smoothstep(.035,.127,x)*face;
+  p.x*=1.-taper*${rin?'.021':'.046'}-.047*chin*low;
+  p.z-=chin*center*${rin?'.002':'.005'};
+  p.y+=eyes*(x-.086)*${rin?'.026':'.049'};
   p.y+=low*chin*.01*middle;
   p.z-=.007*chin*middle*low;
   ${rin?'':`

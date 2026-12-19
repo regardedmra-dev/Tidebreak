@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tidebreak • Joint study</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1440px;padding:clamp(12px,2vw,30px);background:#071729;color:#f3f8ff;font:15px system-ui,sans-serif;accent-color:#63eadd;color-scheme:dark}
+header,nav,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding-bottom:14px;border-bottom:1px solid #264465}
+b,figcaption,label{font-size:12px;text-transform:uppercase;font-weight:700;letter-spacing:.12em;color:#acc8df}
+b{color:#66eee2;letter-spacing:.24em;font-style:italic;font-size:17px}
+h1{font-size:clamp(20px,2.1vw,28px);margin:0 auto 0 5px}
+a{color:#8af6e4;text-decoration:none;font-weight:650}
+nav{margin:15px 0;align-items:end}
+nav label{flex:auto;display:grid;gap:6px}
+button,select{color:white;font:600 14px system-ui;background:#112d49;padding:9px 11px;border:1px solid #325675;border-radius:5px;cursor:pointer}
+button:hover,select:hover,a:hover{color:#8af6e4;border-color:#62dccb}
+select{min-width:0}
+main{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+figure{margin:0;min-width:0;background:#102740;border-radius:6px;overflow:hidden}
+figcaption{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;min-height:39px}
+figcaption span{font-size:11px;color:#e2f2ff}
+figure:nth-child(2) figcaption{background:#144047;color:#7affec}
+canvas,img{display:block;width:100%;height:clamp(315px,calc(100dvh - 320px),650px);object-fit:contain;background:#7999aa;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+img{cursor:zoom-in;touch-action:auto;background:#fff}
+footer{margin:16px 0}
+footer label{display:flex;flex:1;align-items:center;gap:9px;min-width:205px}
+input[type=range]{flex:1;min-width:62px;width:85px}
+output{color:#fff;width:46px;text-align:right;letter-spacing:0;font-variant-numeric:tabular-nums}
+#play{width:80px;background:#63eadd;color:#092136}
+.row{color:#acc8df;font-size:14px}
+.row label{color:white;letter-spacing:.04em}
+dialog{padding:0;border:0;max-height:96vh;max-width:96vw;background:white}
+dialog::backdrop{background:#020b16e8}
+dialog img{width:auto;height:auto;max-width:94vw;cursor:zoom-out}
+#status{color:#ffda88}
+@media(max-width:830px){main{grid-template-columns:1fr 1fr}figure:last-child{grid-column:1/-1}canvas{height:auto}header a{display:none}footer{margin-top:12px}main{display:contents}body{display:grid;grid-template-columns:1fr 1fr;gap:10px}header,nav,footer,.row,#status{grid-column:1/-1}figure:last-child{grid-row:7}figcaption span{display:none}nav,footer{margin:0}nav label{width:44%}}
+</style>
+<header><b>Tidebreak</b><h1>Pilot motion study</h1><a href="game/Tidebreak.html">Open game ↗</a></header>
+<nav>
+<label>Pilot<select id="pilot"><option>Kai</option><option selected>Rin</option></select></label>
+<label>Pose<select id="pose"><option>Idle</option><option selected>Whirl finisher</option><option>Boost</option><option>Bank</option><option>Dive tuck</option><option>Landing</option><option>Aim sweep</option><option>Cross cut</option></select></label>
+<label>Framing<select id="zoom"><option>Full body</option><option>Neck</option><option>Shoulders</option><option selected>Hips</option></select></label>
+<label>Hull<select id="wear"><option>100%</option><option>75%</option><option>50%</option><option>25%</option></select></label>
+<label>Reference<select id="art"><option>Motion</option><option>Turnaround</option><option>Swimwear</option><option>Body study</option></select></label>
+</nav>
+<main>
+<figure><figcaption>V59 <span>Previous</span></figcaption><canvas id="previous"></canvas></figure>
+<figure><figcaption>V60 <span>Revised</span></figcaption><canvas id="current"></canvas></figure>
+<figure><figcaption>Art <span>Click to enlarge</span></figcaption><img id="sheet" tabindex="0" role="button" alt="Enlarge reference sheet"></figure>
+</main>
+<footer>
+<button id="play">Play</button>
+<label>Pose<input type="range" id="time" min="0" max="100" value="74"><output id="phase"></output></label>
+<label>Orbit<input type="range" id="angle" min="-180" max="180" value="0"><output id="yaw"></output></label>
+<label>Tilt<input type="range" id="tilt" min="-65" max="65" value="0"><output id="pitch"></output></label>
+</footer>
+<div class="row">
+<button id="reset">Reset view</button>
+<button data-angle="90">90°</button><button data-angle="180">180°</button>
+<label><input type="checkbox" id="inspect" checked> Clear long hair and tails</label>
+Drag either model to orbit both. Scrub the pose to inspect a joint.
+</div>
+<div id="status" role="status"></div>
+<dialog id="lightbox"><img id="large" alt="Full reference sheet"></dialog>
+<script>
+/*BUNDLES*/
+</script>
+<script>
+const refs=/*ART*/
+const el=id=>document.getElementById(id),choice=id=>el(id).selectedIndex,num=id=>Number(el(id).value)
+let lastView="",running=false,request=0,start=0,last='',draw
+function schedule(){if(!request)request=requestAnimationFrame(render)}
+function play(enable){
+ running=enable
+ start=performance.now()-num('time')*45
+ el('play').textContent=running?'Pause':'Play'
+ schedule()
+}
+function render(now){
+ request=0
+ if(running)el('time').value=((now-start)%4500)/45
+ const options={playing:running,pilot:choice('pilot'),wear:choice('wear'),zoom:choice('zoom'),pose:choice('pose'),inspect:el('inspect').checked,u:num('time')/100,angle:num('angle'),elevation:num('tilt')}
+ el('phase').value=num('time')+'%'
+ el('yaw').value=options.angle+'°'
+ el('pitch').value=options.elevation+'°'
+ const key=options.pilot+'-'+choice('art')
+ if(key!==last){
+  el('sheet').src=refs[options.pilot][choice('art')]
+  last=key
+ }
+ const view=JSON.stringify(options)
+ if(draw && lastView!==view)draw.forEach(fn=>fn(options))
+ lastView=view
+ if(running)schedule()
+}
+el('play').onclick=()=>play(!running)
+el('time').oninput=()=>play(false)
+el('pose').onchange=()=>{
+ const p=choice('pose')
+ el('zoom').selectedIndex=[0,3,2,2,3,3,1,2][p]
+ el('time').value=[0,74,50,50,50,50,0,19][p]
+ el('angle').value=[0,0,90,180,58,90,35,-50][p]
+ el('tilt').value=[0,0,-8,-14,12,0,-22,10][p]
+ play(false)
+}
+document.addEventListener('input',schedule)
+function look(a,t){
+ el('angle').value=a
+ el('tilt').value=t
+ schedule()
+}
+el('reset').onclick=()=>look(0,0)
+document.querySelectorAll('[data-angle]').forEach(b=>b.onclick=()=>look(b.dataset.angle,0))
+for(const c of document.querySelectorAll('canvas')){
+ let x,y,a,t
+ c.onpointerdown=e=>{
+  c.setPointerCapture(e.pointerId)
+  x=e.clientX;y=e.clientY;a=num('angle');t=num('tilt')
+ }
+ c.onpointermove=e=>{
+  if(c.hasPointerCapture(e.pointerId))look(((a+(e.clientX-x)*.63+180)%360+360)%360-180,t+(e.clientY-y)*.36)
+ }
+}
+el('sheet').onclick=()=>{
+ play(false)
+ el('large').src=el('sheet').src
+ el('lightbox').showModal()
+}
+el('sheet').onkeydown=e=>{if(e.key==='Enter')el('sheet').click()}
+el('lightbox').onclick=()=>el('lightbox').close()
+try{
+ draw=[v59.mount(el('previous')),v60.mount(el('current'))]
+}catch(e){
+ el('status').textContent='Unable to load the 3D models. Check WebGL 2 support. '+e.message
+}
+schedule()
+</script>
+</html>

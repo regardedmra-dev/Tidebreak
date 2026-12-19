@@ -1,4 +1,6 @@
 import {offlineDownload} from './offline'
+import {damageStage} from './uniform'
+import {samples as makeClips} from './samples'
 import {soundtrack} from './soundtrack'
 import {officer,recruits,dress,coiffure} from './squad'
 import {deckFloor} from './tides.mjs'
@@ -84,7 +86,8 @@ function parry(first){
 const combo=new Combo(),edge=makeEdge(s)
 const up=V(0,1,0),clip=T.MathUtils.clamp
 let renderScale=1,samples=0,windowTime=0
-const prefs={music:38,ocean:34,effects:85,adaptive:true,wideView:true,aerialView:true,numbers:true,blood:2,dynamic:true,sensitivity:2,quality:1,sound:true,shake:true}
+document.addEventListener('visibilitychange',()=>{last=performance.now();samples=windowTime=0})
+const prefs={monitor:false,wear:true,voice:75,music:38,ocean:34,effects:85,adaptive:true,wideView:true,aerialView:true,numbers:true,blood:2,dynamic:true,sensitivity:2,quality:1,sound:true,shake:true}
 try{Object.assign(prefs,JSON.parse(localStorage.tideSettings||'{}'))}catch{}
 function resize(){
  let ratio=Math.min([.85,1.3,2][prefs.quality],devicePixelRatio,Math.sqrt([870000,2200000,4400000][prefs.quality]/(innerWidth*innerHeight)))
@@ -199,11 +202,13 @@ function configure(){
  $('brief').textContent=worldSetup?'Explore 16 beacons. M opens the chart. 9 opens the Atlas. I opens Fleet Command. G starts a mission.':'Torment · Fight two overlapping waves. Defeat Vesper to end the assault.'
  $('sizeLabel').textContent=worldSetup?'FLEET SIZE  /  CROWN RIFT & SURVIVAL':'ACTIVE ENEMIES'
  $('deployAssault').textContent=worldSetup?'SET SAIL　❯❯':'DEPLOY　❯❯'
+ $('sizeLabel').title='Fleet size controls the number of enemies deployed'
  if(isFleet(sortie.size)){
   $('brief').textContent=worldSetup?'M opens the chart. 9 opens the Atlas. I opens Fleet Command. G starts missions.':'Hunt the gold-ringed Dreadnoughts to draw Vesper into the battle. Defeat Vesper to win.'
   $('sizeLabel').textContent=worldSetup?'OPEN SEA & CROWN RIFT':'ENEMIES IN THE FLEET'
  }
  $('waveHint').innerHTML=isFleet(sortie.size)?'Hold V for melee. 3,072 enemies is the most demanding setting.':worldSetup?'Start at Azure Haven or your last saved beacon.':sortie.size>48?'Hit <b>lime Blooms</b> to detonate nearby enemies.':'Choose 96 or 144 to face explosive Blooms.'
+ $('sizeLabel').textContent+=' · '+(sortie.size<=48?'LIGHT':sortie.size<=144?'MEDIUM':sortie.size===1024?'DENSE':'EXTREME')
  $('role').textContent=sortie.pilot==='kai'?'Kai · Automatic fire builds extra stagger.':'Rin · Turrets intercept nearby enemy shots.'
 }
 document.querySelectorAll('[data-choice]').forEach(btn=>btn.onclick=()=>{
@@ -214,6 +219,11 @@ document.querySelectorAll('[data-choice]').forEach(btn=>btn.onclick=()=>{
 document.querySelectorAll('[data-pilot]').forEach(btn=>btn.onclick=()=>{
  selectPilot(btn.dataset.pilot);sound(582,.1)
 })
+let previewWear=0
+$('wear55').onclick=()=>{
+ previewWear=(previewWear+1)%4
+ $('wear55').textContent='Hull preview · '+[100,75,50,25][previewWear]+'%'
+}
 $('studioPlay').onclick=()=>{studio.close();launch(true)}
 const sight=makeSight(c,r.domElement),ease=springs()
 let foes=[],shots=[],fleetNear=null
@@ -288,10 +298,12 @@ function audioContext(){
  return audio
 }
 function saveSettings(){
+ clips.mix()
  if(audio)audio.fxOutput.gain.setTargetAtTime(prefs.sound?prefs.effects/100:0,audio.currentTime,.02)
  try{localStorage.tideSettings=JSON.stringify(prefs)}catch{}
 }
 const score=soundtrack(prefs,audioContext,saveSettings)
+const clips=makeClips(prefs,audioContext,score.duck)
 let nextCue=0
 function sound(f,len=.08,vol=.045){
  if(!prefs.sound)return
@@ -303,14 +315,15 @@ function sound(f,len=.08,vol=.045){
  }catch{}
 }
 function settings(){
- let options=[['quality','Graphics quality',['Performance','High','Ultra'][prefs.quality]],['sensitivity','Mouse sensitivity',['50%','75%','100%','125%','150%'][prefs.sensitivity]],['wideView','Wide shooting camera',prefs.wideView?'On':'Off'],['adaptive','Adaptive resolution',prefs.adaptive?'On':'Off'],['dynamic','Dynamic camera',prefs.dynamic?'On':'Off'],['shake','Camera shake',prefs.shake?'On':'Off'],['numbers','Damage numbers',prefs.numbers?'On':'Off'],['blood','Enemy blood',['Off','Reduced','Full'][prefs.blood]],['sound','Master sound',prefs.sound?'On':'Off']]
+ $('perf52').hidden=!prefs.monitor
+ let options=[['monitor','Performance monitor · 0',prefs.monitor?'On':'Off'],['wear','Uniform damage',prefs.wear?'On':'Off'],['quality','Graphics quality',['Performance','High','Ultra'][prefs.quality]],['sensitivity','Mouse sensitivity',['50%','75%','100%','125%','150%'][prefs.sensitivity]],['wideView','Wide shooting camera',prefs.wideView?'On':'Off'],['adaptive','Adaptive resolution',prefs.adaptive?'On':'Off'],['dynamic','Dynamic camera',prefs.dynamic?'On':'Off'],['shake','Camera shake',prefs.shake?'On':'Off'],['numbers','Damage numbers',prefs.numbers?'On':'Off'],['blood','Enemy blood',['Off','Reduced','Full'][prefs.blood]],['sound','Master sound',prefs.sound?'On':'Off']]
  $('prefs').innerHTML=options.map(([k,n,v])=>'<div class="row">'+n+'<button data-opt="'+k+'">‹　'+v+'　›</button></div>').join('')
  $('waves').setAttribute('d',prefs.sound?'M15 8q4 4 0 8m3-11q7 7 0 14':'M15 9l6 6m0-6-6 6')
  saveSettings();score.settings()
 }
 settings()
 function menu(name){
- score.menu(name,started)
+ score.menu(name,started);clips.pause(!!name)
  $('locker').hidden=name!=='locker'&&name!=='levels'
  if(name==='locker'||name==='levels')kit.show(name==='levels',world?.port()==='haven')
  if(page==='levels')hp=Math.min(oil.hull,hp+Math.max(0,oil.hull-trainingHull))
@@ -352,7 +365,7 @@ function launch(cinematic=false){
  if(started||pause)return
  combatView.reset()
  if(!practice)pitch=startPitch()
- p.y=camHeight=water.h;started=true;readyCamera();capture();intro=cinematic?3.18:0;$('splash').hidden=true;$('hud').hidden=intro>0
+ clips.pause(false);clips.ready();p.y=camHeight=water.h;started=true;readyCamera();capture();intro=cinematic?3.18:0;$('splash').hidden=true;$('hud').hidden=intro>0
  last=performance.now();sound(850,.45)
  $('veil').style.transition='none';$('veil').style.opacity=.93
  $('veil').getBoundingClientRect();$('veil').style.transition='opacity .4s';$('veil').style.opacity=0
@@ -493,7 +506,7 @@ function startTorment(cinematic,large=false,open=false){
     }
     cancelInput();guns.reset();ordnance.clear();falls.clear();lastStrike=-10;volleyIndex=0;aerial.reset();rushReady=meleeUntil=0;framing.reset();combatView.reset();style=new Style();guardReady=0;blade.clear();wreckage.clear();suction.clear();oil.cancel();combo.reset();plunge.reset();wing?.combo.reset();fleetNear=null
     for(const e of foes){e.h=0;s.remove(e.o)}
-    for(const b of shots){b.life=0;s.remove(b.o)}
+    for(const b of shots){b.life=0;retire(b)}
     shots=[];foes=[];ripples.pending.length=0;target=hover=null;auto=false
    },
    move(x,z){
@@ -555,7 +568,7 @@ function down(k){
   world.start(false,k==='Digit1'?'squall':'outer');menu('');return
  }
  if(world&&k==='Digit9'&&!end&&!photo&&(!page||page==='atlas52')){menu(page?'':'atlas52');return}
- if(k==='Digit0'){$('perf52').hidden=!$('perf52').hidden;return}
+ if(k==='Digit0'){prefs.monitor=!prefs.monitor;$('perf52').hidden=!prefs.monitor;saveSettings();return}
  if(world&&free()&&(['Digit5','Digit6','Digit7'].includes(k)||k==='KeyE'&&(!campaign||!campaign.current))){world.extra.key(k);return}
  if(world&&k==='KeyI'&&!end&&!photo&&(!page||page==='command51')){menu(page?'':'command51');return}
  if(world&&k==='KeyO'&&free()&&!world.extra.deep){world.command.fire(t,campaign?.deep);return}
@@ -591,7 +604,7 @@ function down(k){
   if(k==='KeyB'){range.auto=!range.auto;return}
   if(k==='KeyG'){range.fire=!range.fire;return}
   if(k==='KeyR'){
-   for(const b of shots)if(!b.batched)s.remove(b.o)
+   for(const b of shots)retire(b)
    shots.length=0;range.reset();campaign?.reset();ordnance.clear();aerial.reset();combo.reset();blade.clear();plunge.reset();cancelInput()
    target=hover=null;auto=false;en=100;hp=oil.hull;dash=0;vel.set(0,0,0);cool=[0,0,0];guns.reset()
    p.set(0,sea(0,0,t).h,0);camHeight=p.y;yaw=0;pitch=.02;keys={};Object.assign(surf,new Surfer())
@@ -688,7 +701,7 @@ function down(k){
    })
    if(threat)threat.evaded=true
    if(practice||threat)evade()
-  }en-=20;sound(300,.25)
+  }en-=20;clips.hit('dash',.31,.4)
   fx.pulse(p.clone().add(V(0,.35,0)),6,0xb3ffff,.36)
  }
 }
@@ -956,7 +969,12 @@ function stream(from,to,power,tint){
 function supportShot(from,e,power,tint){
  stream(from,intercept(from,e.o.position,e.velocity),power,tint)
 }
-const shotPool=[]
+const shotPool=[],primaryPool=[]
+function retire(b){
+ if(!b.batched)fx.recycleBolt(b.o)
+ if(b.pooled&&shotPool.length<460)shotPool.push(b)
+ if(b.primaryShot&&primaryPool.length<256){b.track=null;primaryPool.push(b)}
+}
 function volley(from,to,enemy,m,track=null){
  const remaining=hostileLimit-shots.filter(b=>b.enemy).length
  if(remaining<=0)return
@@ -975,12 +993,14 @@ function volley(from,to,enemy,m,track=null){
 function fire(from,to,enemy,m,track=null,special=null){
  const tint=special==='flak'?0xffc46b:special==='pierce'?0xff823e:special==='torpedo'?0x7bffff:assault?rounds[sortie.primary].color:null
  const batched=!enemy&&!m&&(!special||special==='barrage')
- let o=batched?{position:from.clone()}:fx.bolt(from,enemy,m,tint)
- let v=to.clone().sub(from).normalize().multiplyScalar(enemy?27:m?115:225)
+ const reused=batched?primaryPool.pop():null
+ let o=batched?reused?.o||{position:V()}:fx.bolt(from,enemy,m,tint)
+ if(batched)o.position.copy(from)
+ let v=(reused?.v||V()).subVectors(to,from).normalize().multiplyScalar(enemy?27:m?115:225)
  if(m&&track)v.y+=32
  if(special==='torpedo'){v.y=0;v.setLength(62)}
  if(special==='pierce'){v.setLength(235);o.scale.set(2,2,1.6)}
- shots.push({o,v,enemy,m,batched,tint:tint||0x5bfaff,special,foam:0,passed:special==='pierce'?new Set():null,weapon:kit.main,type:sortie.primary,life:batched?1.35:3,track,trail:0,altitude:Math.max(water.surge*16,surf.grounded?0:p.y-water.h)})
+ shots.push(Object.assign(reused||{},{primaryShot:batched,o,v,enemy,m,batched,tint:tint||0x5bfaff,special,foam:0,passed:special==='pierce'?new Set():null,weapon:kit.main,type:sortie.primary,life:batched?1.35:3,track,trail:0,altitude:Math.max(water.surge*16,surf.grounded?0:p.y-water.h)}))
  if(!batched)fx.flash(from,enemy?5:m?3.3:2.65,enemy?0xff2a45:m?0xffd942:assault?rounds[sortie.primary].color:0x47ffff,.115)
 }
 function interceptRocket(b){
@@ -1117,11 +1137,12 @@ function step(dt){
   if(attacker){
    counter(attacker,contacts(),t);combo.distance=0;wing?.combo.arm(t)
    fx.pulse(attacker.o.position,54,0xffdb75,.64);fx.link(p,attacker.o.position,0xffc649)
-   sound(1230,.25);message('PARRY   /   ENEMIES SLOWED   2.6 S',1.3)
+   clips.hit('parry',.44);message('PARRY   /   ENEMIES SLOWED   2.6 S',1.3)
   }
   if(combo.chain==='U'||combo.chain==='LLRL')blade.splash(p,t,2)
   if(combo.index===2)blade.splash(p,t,2.2)
-  sound([670,880,365][combo.index],combo.index===2?.38:.18,.057)
+  clips.hit('swing',.34,.09,[1,1.12,.82][combo.index]||1)
+  if(combo.index===2){clips.hit('clang',.24);clips.say('effort')}
  }
  combo.travel(t,dt,p)
  p.addScaledVector(before,.5*dt).addScaledVector(vel,.5*dt)
@@ -1179,7 +1200,7 @@ function step(dt){
   if(aerial.meteor){
    aerial.meteor=false;blade.splash(p,t,3.1);fx.boom(p,1.25)
    slam(p.clone(),26,130+Math.min(70,aerial.height*2))
-   shake=.17;sound(100,.44);message('METEOR STRIKE',.85)
+   shake=.17;clips.hit('heavy',.4);clips.say('strike');message('METEOR STRIKE',.85)
   }
   if(plunge.active){
    let count=0
@@ -1281,7 +1302,7 @@ function step(dt){
     const twinAim=tip.clone().addScaledVector(V(Math.cos(yaw),0,-Math.sin(yaw)),side*(id===6?3:.82))
     fire(twin,twinAim,false,false,null,id===6?'flak':null)
    }
-   cool[0]=interval*(world?.extra.speed??1)/(t<bonusUntil?1.30:1);sound(390,.09,.038)
+   cool[0]=interval*(world?.extra.speed??1)/(t<bonusUntil?1.30:1);id===0?clips.hit('burst',.17,.15,.97+Math.random()*.06):id===6||id===1?clips.hit('flak',.24,.18):sound(390,.09,.038)
   }
   for(const {type,targets=[]} of guns.pending){
    const salvo=type==='multi'||type==='salvo'
@@ -1297,7 +1318,7 @@ function step(dt){
    if(type==='pierce'){
     const muzzle=rig.socket(side)
     fire(muzzle,intercept(muzzle,aim,mark?.velocity,235),false,false,null,'pierce')
-    guns.ready.pierce=t+2.5;message('ARMOR PIERCING',.7);sound(330,.32);continue
+    guns.ready.pierce=t+2.5;message('ARMOR PIERCING',.7);clips.hit('shell',.4);clips.say('shot');continue
    }
    const locked=targets.filter(e=>e.h>0&&dist(e)<220)
    const barrage=type==='barrage',cluster=type==='cluster'
@@ -1327,18 +1348,18 @@ function step(dt){
    if(barrage){guns.ready.barrage=t+9;message('FULL NAVAL BARRAGE',1)}
    else if(cluster){guns.ready.cluster=t+5;message('CLUSTER MISSILES',.8)}
    else{cool[1]=3;if(locked.length)message('SALVO   /   '+locked.length+' TARGETS',.7)}
-   sound(barrage?118:200,barrage?.52:.28)
+   clips.hit(barrage?'heavy':'shell',.39,.35);clips.say('fire')
   }
   guns.pending.length=0
  }
  fireQueued=salvoQueued=false
  if(keys.KeyC&&!cool[2]&&en>=15){
-  en-=15;cool[2]=1.4;sound(750,.3)
+  en-=15;cool[2]=1.4;clips.hit('sonar',.28);clips.say('back')
   if(storm){
    const count=shots.length
    shots=shots.filter(b=>{
     if(!canDispel(b,from))return true
-    fx.impact(b.o.position,1);if(!b.batched)s.remove(b.o);return false
+    fx.impact(b.o.position,1);retire(b);return false
    })
    if(count>shots.length)message('SHOCKWAVE   /   '+(count-shots.length)+' CLEARED',.74)
   }
@@ -1387,7 +1408,7 @@ function step(dt){
  }
  const rockets=shots.filter(b=>b.enemy&&b.missile&&b.life>0)
  shots=shots.filter(b=>{
-  if(b.life<=0){if(!b.batched)s.remove(b.o);if(b.pooled&&shotPool.length<460)shotPool.push(b);return false}
+  if(b.life<=0){retire(b);return false}
   let q=b.o.position
   if(b.missile&&b.enemy&&b.life>3.7)b.v.lerp(from.clone().sub(q).setLength(34),dt*1.8)
   if(b.m&&b.track?.h>0)b.v.lerp(b.track.o.position.clone().sub(q).setLength(118),dt*7)
@@ -1397,7 +1418,7 @@ function step(dt){
    const rocket=rockets.find(r=>r.enemy&&r.life>0&&q.distanceToSquared(r.o.position)<(b.special==='flak'?36:6.25))
    if(rocket){
     interceptRocket(rocket);b.life=0
-    if(!b.batched)s.remove(b.o)
+    retire(b)
     return false
    }
   }
@@ -1448,7 +1469,7 @@ function step(dt){
     fx.flash(q,1.35,0x87fdff,.16)
     for(let k=0;k<7;k++)fx.streak(q,0xecffff,V(Math.random()*7-3.5,6+Math.random()*8,Math.random()*7-3.5),1.1,.14,.41,22)
   }
-  if((b.life-=dt)<=0){if(!b.batched)s.remove(b.o);if(b.pooled&&shotPool.length<460)shotPool.push(b);return false}return true
+  if((b.life-=dt)<=0){retire(b);return false}return true
  })
 }
 // V44's raised aim placement, independent of weapon, lock, and aim pitch.
@@ -1513,7 +1534,7 @@ function frame(now){
    elapsed+=dt
    body.position.y=.19+.037*Math.sin(elapsed*1.82)
    const [x,y]=studio.tick(dt)
-   pose(elapsed,0,0,0,0,x,y,{breath:Math.sin(elapsed*1.78),present:1,wind:-.165+.087*Math.sin(elapsed*1.59),flow:.178+.057*Math.sin(elapsed*1.5)})
+   pose(elapsed,0,0,0,0,x,y,{wear:previewWear,breath:Math.sin(elapsed*1.78),present:1,wind:-.165+.087*Math.sin(elapsed*1.59),flow:.178+.057*Math.sin(elapsed*1.5)})
    rig(elapsed)
    archipelago(elapsed)
    fx.update(0,elapsed,p,vel,false)
@@ -1527,13 +1548,14 @@ function frame(now){
   if(!intro){readyCamera();$('hud').hidden=hidden}
  }
  if(!photo&&!end){dt=blade.consume(dt);if(!dt)return}
- if(!photo&&dt>0&&elapsedFrame<1){
+ if(!photo&&dt>0&&!document.hidden){
   windowTime+=elapsedFrame;samples++
   if(windowTime>=2){
    const fps=samples/windowTime
+   fx.budget(fps,prefs.quality)
    const next=clip(renderScale+(fps<38?-.08:fps>57?.04:0),.68,1)
    if(prefs.adaptive&&Math.abs(next-renderScale)>.001){renderScale=next;resize()}
-   $('perf52').textContent=Math.round(fps)+' FPS  ·  '+r.info.render.calls+' DRAWS  ·  '+shots.length+' SHOTS  ·  '+Math.round(100*(prefs.adaptive?renderScale:1))+'%'
+   $('perf52').textContent=(fps<10?fps.toFixed(1):Math.round(fps))+' FPS  ·  '+r.info.render.calls+' DRAWS  ·  '+shots.length+' SHOTS  ·  '+foes.length+' FOES  ·  '+fx.count()+' FX  ·  '+Math.round(100*(prefs.adaptive?renderScale:1))+'%'
    windowTime=samples=0
   }
  }
@@ -1585,7 +1607,10 @@ function frame(now){
  const trickPose=tricks.pose
  pivot.rotation.set(tricks.axis==='x'?tricks.angle:0,0,tricks.axis==='z'?tricks.angle:0)
  const holdPose=guard||aerial.meteor?{index:1,turn:guard?.4:-.85,f:.55,weight:.8,title:guard?'GUARD':'METEOR',yaw,charging:true}:null
- const state={cut:holdPose||blade.pose(t,yaw)||combo.pose(t),spin:trickPose,roll:tricks.axis==='z',wind:ease('wind',sway-pan*.18,11,delta),flow:ease('flow',velocity+.28*surfMix,12,delta),
+ const rainForce=campaign?.weather.rain??(world?squall:storm?1:0)
+ const gust=(.12+.47*rainForce)*(.78+.22*Math.sin(elapsed*2.3)+.13*Math.sin(elapsed*5.2))
+ const bearing=yaw-.84-.28*Math.sin(elapsed*.41)
+ const state={wear:prefs.wear&&(selected==='rin'||selected==='kai')?damageStage(hp,oil.hull):0,cut:holdPose||blade.pose(t,yaw)||combo.pose(t),spin:trickPose,roll:tricks.axis==='z',wind:ease('wind',sway-pan*.18+gust*Math.sin(bearing),11,delta),flow:ease('flow',Math.max(-.12,velocity+.28*surfMix+gust*.54*Math.cos(bearing)),12,delta),
     brake:Math.max(0,velocity-speed),down:floating,crouch:duckMix,bank,glide,dive,breath,shoot:flinch,yawRate:pan}
  pilot.rotation.y=yaw
  body.rotation.z=bank*.19
@@ -1593,8 +1618,8 @@ function frame(now){
  body.position.y=.19+.054*Math.sin(elapsed*2.24)+heightMix*.08-.062*floating
  pose(elapsed,velocity,sway,heightMix,dashMix,lookX,lookY,state)
  for(const hair of roster[selected].styles||[])if(hair?.visible){
-  hair.rotation.y=.06*Math.sin(t*3.4)+sway*.16
-  hair.rotation.x=-.13*velocity;hair.position.z=-3.1*hair.rotation.x
+  hair.rotation.y=.06*Math.sin(t*3.4)+state.wind*.16
+  hair.rotation.x=-.13*state.flow;hair.position.z=-3.1*hair.rotation.x
  }
  edge(state.cut,roster[selected].model,p,selected==='rin',combo,style.tier===6)
  const meter=$('styleRank')
@@ -1630,7 +1655,6 @@ function frame(now){
   blood.draw(t,p,surf.grounded,prefs.blood,fx,suction.draining.length?oil.slicks.concat(suction.draining):oil.slicks)
  }
  if(storm){
-  storm.draw(t,clearance,auto,foes,c,p)
   if(world){
    weather=world.draw(t,yaw)
    sun.intensity=weather.lightning?7:2.3-1.65*weather.night
@@ -1658,10 +1682,11 @@ function frame(now){
   const fleet=!!(assault&&!world||world?.battleMusic())
   const incoming=shots.some(b=>b.enemy&&b.life>0&&b.o.position.distanceToSquared(p)<110**2)
   const interior=!!world?.extra.interior
-  score.step({time:t,win:!!end&&end!=='Hull lost',loss:end==='Hull lost',boss,fleet,large:threats>=10,
+  const state={locked:!!target,rescue:campaign?.rescue?campaign:null,harbor:practice||!!range,time:t,win:!!end&&end!=='Hull lost',loss:end==='Hull lost',boss,fleet,large:threats>=10,
    threat:!practice&&(incoming||threats>0||!!range?.fire),port:!!world?.port(),interior,
    deep:!interior&&!!(weather?.deep||campaign?.deep),rain:weather?.rain??(storm&&!world?1:0),
-   night:weather?.night||0,speed:vel.length(),height:clearance})
+   night:weather?.night||0,speed:vel.length(),height:clearance}
+  score.step(state);clips.step(state)
  }
  if(!world?.extra.deep&&!campaign?.deep&&(!storm||world))archipelago(elapsed)
  if(batteries){
@@ -1671,7 +1696,11 @@ function frame(now){
   else if(!campaign||world)$('aux').textContent=sortie.guns+' AUTO  ·  '+volleys+' '+(new Set(sortie.mounts.slice(0,sortie.guns)).size>1?'MIXED':turretRounds[sortie.mounts[0]].name.toUpperCase())+'  ·  N '+(teamReady>t?Math.ceil(teamReady-t)+' S':'READY')
  }
  for(let e of foes)if(!e.swarm){
-  e.animate(elapsed,e.stun,e.shielded)
+  const distance=e.o.position.distanceToSquared(c.position)
+  if(e.boss||distance<90**2||photo||elapsed>=(e.nextPose??0)){
+   e.animate(elapsed,e.stun,e.shielded)
+   e.nextPose=elapsed+(distance>210**2?.125:.05)
+  }
   if(e.entry)e.o.scale.setScalar(e.originScale*T.MathUtils.smoothstep(t-e.born,0,e.entry))
  }
  fx.update(delta,elapsed,p,vel,dash>0,clearance,landing,t)
@@ -1706,6 +1735,7 @@ function frame(now){
   }
  }
  c.updateProjectionMatrix();c.updateMatrixWorld()
+ if(storm)storm.draw(t,clearance,auto,foes,c,p)
  windColumns(t,p)
  bursts.draw(t)
  if(storm)setSightline(photo?null:target)

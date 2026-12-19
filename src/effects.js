@@ -16,7 +16,23 @@ export function effects(s){
  let particles=[],glow=sprite(false),star=sprite(true),mats={},water=[]
  const geo=new T.OctahedronGeometry(.5),ring=new T.RingGeometry(.96,1,80).rotateX(-Math.PI/2)
  const white=0xffffff,cyan=0x36ffff,gold=0xffc043,red=0xff1f53
- const pool=[]
+ const pool=[],sprites=[],records=[],bolts=[]
+ let limit=420
+ function budget(fps,quality){
+   const max=[230,420,650][quality]
+   limit=Math.min(max,Math.max(100,limit+(fps<39?-85:fps>54?42:0)))
+ }
+ function release(o){
+   o.removeFromParent()
+   const list=o.isSprite?sprites:pool
+   if(list.length<650)list.push(o)
+ }
+ function recycleBolt(o){
+   if(!o.userData?.bolt){s.remove(o);return}
+   for(let i=o.children.length-1;i>=0;i--)release(o.children[i])
+   o.removeFromParent()
+   if(bolts.length<96)bolts.push(o)
+ }
  function mesh(parent,g,col){
    const material=mats[col]??=new T.MeshBasicMaterial({color:col,side:T.DoubleSide})
    let o=pool.pop()||new T.Mesh(g,material)
@@ -25,18 +41,24 @@ export function effects(s){
  }
  function shine(parent,col,sz,fl=false){
    let id=col+'-'+fl
-   let o=new T.Sprite(mats[id]??=new T.SpriteMaterial({map:fl?star:glow,color:col,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
-   o.scale.setScalar(sz);parent.add(o);return o
+   let o=sprites.pop()||new T.Sprite()
+   o.material=mats[id]??=new T.SpriteMaterial({map:fl?star:glow,color:col,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+   o.position.setScalar(0);o.scale.setScalar(sz);parent.add(o);return o
  }
  function spawn(o,pos,v,life,gravity=0,style=0){
    o.position.copy(pos)
-   particles.push({o,v,life,duration:life,gravity,style,start:o.scale.clone()})
+   if(particles.length>=limit&&style===0){release(o);return}
+   const item=records.pop()||{start:V()}
+   item.start.copy(o.scale)
+   item.o=o;item.v=v;item.life=item.duration=life;item.gravity=gravity;item.style=style
+   particles.push(item)
  }
  function pulse(pos,size,color,life=.5){
    let o=mesh(s,ring,color);o.scale.setScalar(size)
    spawn(o,pos,V(),life,0,1)
  }
  function streak(pos,col,v,len,width,life,gravity){
+   if(particles.length>=limit)return
    const o=mesh(s,geo,col);o.scale.set(width,width,len)
    spawn(o,pos,v,life,gravity)
    o.lookAt(pos.clone().add(v))
@@ -49,7 +71,8 @@ export function effects(s){
    flash(pos,24*size,gold,.66);flash(pos,15*size,white,.4)
    pulse(pos,12*size,0xffdb84)
    pulse(pos.clone().setY(.23),10*size,white,.68)
-   for(let i=0;i<50;i++){
+   const sparks=Math.min(50,Math.floor((limit-particles.length)*.55))
+   for(let i=0;i<sparks;i++){
     let v=V(rnd()-.5,rnd()-.32,rnd()-.5).normalize().multiplyScalar(size*(7+rnd()*21))
     streak(pos,[red,white,gold,gold][i%4],v,(1+rnd()*4)*size,.29*size,.32+rnd()*.65,19)
     if(i%4===0)spawn(shine(s,red,size*(4+rnd()*5)),pos,v.clone().multiplyScalar(.43),.65)
@@ -67,7 +90,7 @@ export function effects(s){
    spawn(o,center,V(),.14)
  }
  function bolt(pos,enemy,missile,tint){
-   let o=new T.Group();s.add(o);o.position.copy(pos)
+   let o=bolts.pop()||new T.Group();o.userData.bolt=true;o.scale.setScalar(1);o.quaternion.identity();s.add(o);o.position.copy(pos)
    let col=enemy?red:missile?gold:tint||cyan,w=enemy?.47:missile?.43:.34,len=missile?2.2:enemy?2.3:5.4
    let core=mesh(o,geo,col);core.scale.set(w,w,len)
    let tr=mesh(o,geo,white);tr.scale.set(w*.48,w*.48,len*1.5);tr.position.z=-len*.47
@@ -117,7 +140,7 @@ export function effects(s){
     }
    }
    particles=particles.filter(a=>{
-    if((a.life-=dt)<=0){s.remove(a.o);if(a.o.isMesh&&pool.length<420)pool.push(a.o);return false}
+    if((a.life-=dt)<=0){release(a.o);a.o=a.v=null;if(records.length<650)records.push(a);return false}
     a.v.y-=dt*a.gravity;a.o.position.addScaledVector(a.v,dt)
     let f=a.life/a.duration
     a.o.scale.copy(a.start).multiplyScalar(a.style===1?1-f*f:f)
@@ -125,5 +148,5 @@ export function effects(s){
     return true
    })
  }
- return {link,boom,flash,pulse,impact,bolt,streak,update}
+ return {count:()=>particles.length,budget,recycleBolt,link,boom,flash,pulse,impact,bolt,streak,update}
 }
